@@ -1,10 +1,10 @@
 import { MainKpis } from "@/components/MainKpis";
+import { PipelineDashboardArtwork } from "@/components/PipelineDashboardArtwork";
+import { PipelineRecurringChecklist } from "@/components/PipelineRecurringChecklist";
 import { marketingSearch } from "@/lib/property-filter";
 import { parseRequiredMetrics, firstMetricError } from "@/lib/form-rules";
-import { MonthlyActivityPlans } from "@/components/MonthlyActivityPlans";
-import { GbpDutyTasks } from "@/components/GbpDutyTasks";
-import { PipelineBaselines } from "@/components/PipelineBaselines";
 import { FetchedSourcePanel, useFetchedRows, sumByMonth } from "@/components/FetchedSourcePanel";
+import { FetchedKpiReview } from "@/components/FetchedKpiReview";
 import { demoIn } from "@/lib/demo";
 import { useGbpProfileNames } from "@/lib/gbp-profiles";
 import { useEffect, useState } from "react";
@@ -44,7 +44,7 @@ const GBP_NUM_KEYS = ["posts", "photos", "five_star_reviews", "profile_interacti
 /** Anju's GBP workspace groups (Batch 4): entry form split into labelled sections. */
 const GBP_FORM_GROUPS: Array<{ title: string; keys: string[] }> = [
   { title: "Photos & posts", keys: ["posts", "photos"] },
-  { title: "Reviews & reputation", keys: ["five_star_reviews", "profile_interactions"] },
+  { title: "Reviews & reputation", keys: ["five_star_reviews", "review_responses", "profile_interactions", "citation_updates"] },
   { title: "Actions & reach", keys: ["chat_clicks", "calls", "website_clicks", "views", "booking_clicks", "direction_requests"] },
 ];
 
@@ -94,6 +94,8 @@ type Assignment = {
 const EMPTY = {
   posts: "",
   photos: "",
+  review_responses: "",
+  citation_updates: "",
   five_star_reviews: "",
   profile_interactions: "",
   chat_clicks: "",
@@ -156,7 +158,7 @@ function GbpKpis() {
       const { data, error } = await supabase
         .from("gbp_kpi_entries")
         .select(
-          "id, month, posts, photos, five_star_reviews, profile_interactions, chat_clicks, calls, website_clicks, views, booking_clicks, direction_requests, notes, status",
+          "id, month, posts, photos, review_responses, citation_updates, five_star_reviews, profile_interactions, chat_clicks, calls, website_clicks, views, booking_clicks, direction_requests, notes, status",
         ).not("client_id", "in", demoIn())
         .eq("client_pipeline_id", clientPipelineId)
         .order("month", { ascending: false })
@@ -205,6 +207,8 @@ function GbpKpis() {
         ? {
             posts: String(existing.posts ?? ""),
             photos: String(existing.photos ?? ""),
+            review_responses: String(existing.review_responses ?? ""),
+            citation_updates: String(existing.citation_updates ?? ""),
             five_star_reviews: String(existing.five_star_reviews ?? ""),
             profile_interactions: String(existing.profile_interactions ?? ""),
             chat_clicks: String(existing.chat_clicks ?? ""),
@@ -215,9 +219,7 @@ function GbpKpis() {
             direction_requests: String(existing.direction_requests ?? ""),
             notes: existing.notes ?? "",
           }
-        : fetchedNow
-          ? { ...EMPTY, ...Object.fromEntries(GBP_METRICS.filter((x) => fetchedNow.values[x.key] != null).map((x) => [x.key, String(fetchedNow.values[x.key])])) }
-          : EMPTY
+        : EMPTY
     );
     setForm(seed);
     setSeededForm(seed);
@@ -229,12 +231,20 @@ function GbpKpis() {
       if (!selected) throw new Error("Select a hotel first");
       const parsed = parseRequiredMetrics(form as Record<string, unknown>, GBP_NUM_KEYS);
       if (!parsed.ok) throw new Error(firstMetricError(parsed.errors) ?? "Check the numbers");
+      const optionalCounts = Object.fromEntries((['review_responses', 'citation_updates'] as const).map((key) => {
+        const raw = form[key].trim();
+        if (!raw) return [key, null];
+        const value = Number(raw);
+        if (!Number.isInteger(value) || value < 0) throw new Error(`${key === 'review_responses' ? 'Review responses' : 'Citation updates'} must be a non-negative whole number`);
+        return [key, value];
+      }));
       const { error } = await supabase.from("gbp_kpi_entries").upsert(
         {
           client_id: selected.client_id,
           client_pipeline_id: selected.id,
           month,
           ...parsed.values,
+          ...optionalCounts,
           notes: form.notes || null,
           created_by: user?.id ?? null,
         },
@@ -245,7 +255,6 @@ function GbpKpis() {
     onSuccess: () => {
       toast.success("Google Business Profile numbers saved");
       void qc.invalidateQueries({ queryKey: ["gbp-entries", clientPipelineId] });
-      void qc.invalidateQueries({ queryKey: ["gbp-dashboard"] });
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -295,7 +304,6 @@ function GbpKpis() {
       setReport({ kind: "nap", title: "", month: monthKey(), notes: "" });
       setFile(null);
       void qc.invalidateQueries({ queryKey: ["gbp-reports", clientPipelineId] });
-      void qc.invalidateQueries({ queryKey: ["gbp-reports-dashboard"] });
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -311,6 +319,9 @@ function GbpKpis() {
           </Button>
         }
       />
+
+      <PipelineDashboardArtwork code="gbp" />
+      <PipelineRecurringChecklist code="gbp" />
 
       {assignments.length === 0 ? (
         <EmptyState
@@ -359,10 +370,10 @@ function GbpKpis() {
           ) : null}
 
           <MainKpis clientPipelineId={clientPipelineId} month={month} />
-          <h2 className="text-section-title font-semibold">All KPIs</h2>
+          <h2 className="text-section-title font-semibold">Monthly KPI entry</h2>
           <section className="card-surface p-5">
             {!existing && fetchedNow ? (
-              <p className="mb-2 text-label text-muted-foreground">Pre-filled from Localo — edit if needed; the fetched values stay on record above.</p>
+              <p className="mb-2 text-label text-muted-foreground">To correct a Localo fetch, use the source correction inputs in this section. They update GBP Performance while preserving the original fetch for reference.</p>
             ) : null}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-section-title font-semibold">
@@ -374,6 +385,11 @@ function GbpKpis() {
               {existing ? (
                 <StatusBadge status={existing.status ?? "draft"} label={STATUS_LABEL[existing.status ?? "draft"] ?? existing.status ?? "draft"} />
               ) : null}
+            </div>
+            <div className="mt-4 rounded-lg border border-border/70 bg-muted/20 p-4">
+              <h3 className="font-semibold">Correct Localo fetched values for {monthLabel(month)}</h3>
+              <p className="mb-2 text-xs text-muted-foreground">Corrections here feed the GBP Performance dashboard and keep the fetched values available for comparison.</p>
+              <FetchedKpiReview cp={clientPipelineId} month={month} />
             </div>
             {GBP_FORM_GROUPS.map((group) => (
               <div key={group.title} className="mt-4">
@@ -492,15 +508,6 @@ function GbpKpis() {
             </Button>
           </section>
 
-          {selected && selected.pipelines ? (
-            <GbpDutyTasks
-              clientPipelineId={selected.id}
-              clientId={selected.client_id}
-              pipelineId={selected.pipelines.id}
-              code="gbp"
-            />
-          ) : null}
-
           <GbpKpiSection
             title={`${selected?.clients?.hotel_name ?? "Hotel"} — Google Business Profile`}
             entries={chartEntries}
@@ -508,8 +515,6 @@ function GbpKpis() {
           />
         </>
       )}
-      <MonthlyActivityPlans code="gbp" hideTasks />
-      <PipelineBaselines code="gbp" pipelineId={clientPipelineId || undefined} />
     </div>
   );
 }

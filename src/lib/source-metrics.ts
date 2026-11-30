@@ -20,9 +20,16 @@ export function socialSourceMetrics(keys: string[]): SourceMetric[] {
   ];
 }
 
-/** GBP's six official Main metrics; the full source list remains visible separately. */
-export function mainSourceMetrics(source: "localo" | "metricool", metrics: SourceMetric[]): SourceMetric[] {
+/** Choose the GBP summary metrics for the owner dashboard or the staff portfolio. */
+export function mainSourceMetrics(
+  source: "localo" | "metricool",
+  metrics: SourceMetric[],
+  audience: "owner" | "staff" = "owner",
+): SourceMetric[] {
   if (source === "metricool") return metrics;
-  const order = ["views", "calls", "chat_clicks", "booking_clicks", "direction_requests", "website_clicks"];
+  const order =
+    audience === "staff"
+      ? ["views", "calls", "chat_clicks", "booking_clicks", "direction_requests", "website_clicks"]
+      : ["views", "calls", "direction_requests", "website_clicks", "new_reviews", "new_five_star"];
   return order.flatMap((key) => metrics.filter((metric) => metric.key === key));
 }

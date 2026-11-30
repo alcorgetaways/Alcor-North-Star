@@ -10,6 +10,7 @@ import { DataTable } from "@/components/DataTable";
 import { StatusBadge } from "@/components/StatusBadge";
 import { LAUNCH_STATUS_LABEL, fmtDate, isOverdue, launchWeek } from "@/lib/launch";
 import { cn } from "@/lib/utils";
+import { isMovedBdFinanceOnboardingTask, isRemovedGmbOnboardingTask, isSpecialistAssignedCoreTask } from "@/lib/removed-onboarding-tasks";
 
 export const Route = createFileRoute("/_authenticated/launch-overview")({
   head: () => ({
@@ -37,7 +38,7 @@ type Overview = {
   clients: { hotel_name: string } | null;
   plans: { name: string; duration_weeks: number } | null;
   client_gates: Array<{ id: string; gate_code: string; gate_name: string; due_date: string; status: string }>;
-  client_tasks: Array<{ id: string; status: string; due_date: string; phase: string }>;
+  client_tasks: Array<{ id: string; status: string; due_date: string; phase: string; module_code: string; code: string; name: string }>;
 };
 
 function LaunchOverview() {
@@ -47,7 +48,7 @@ function LaunchOverview() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("client_launches")
-        .select("id, status, day0_date, launch_date, exit_date, notice_date, no_launch_checklist, core_onboarding_completed_at, clients(hotel_name), plans(name, duration_weeks), client_gates(id, gate_code, gate_name, due_date, status), client_tasks(id, status, due_date, phase)").not("client_id", "in", demoIn())
+        .select("id, status, day0_date, launch_date, exit_date, notice_date, no_launch_checklist, core_onboarding_completed_at, clients(hotel_name), plans(name, duration_weeks), client_gates(id, gate_code, gate_name, due_date, status), client_tasks(id, status, due_date, phase, module_code, code, name)").not("client_id", "in", demoIn())
         .in("status", ["draft", "awaiting_day0", "active", "live", "offboarding"])
         .order("created_at", { ascending: false });
       if (error) throw error;
@@ -59,7 +60,7 @@ function LaunchOverview() {
     return (launches.data ?? [])
       .map((l) => {
         const n = l.plans?.duration_weeks ?? 0;
-        const onboarding = l.client_tasks.filter((t) => t.phase === "onboarding");
+        const onboarding = l.client_tasks.filter((t) => t.phase === "onboarding" && !isRemovedGmbOnboardingTask(t) && !isMovedBdFinanceOnboardingTask(t) && !isSpecialistAssignedCoreTask(t));
         const nextGate = [...l.client_gates].filter((g) => g.status !== "signed").sort((a, b) => a.due_date.localeCompare(b.due_date))[0];
         const overdue = onboarding.filter((t) => isOverdue({ due_date: t.due_date, status: t.status } as never)).length;
         const waiting = onboarding.filter((t) => t.status === "waiting_client").length;

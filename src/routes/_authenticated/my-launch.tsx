@@ -1,7 +1,7 @@
 import { ownerUploadError } from "@/lib/form-rules";
 import { ExitChecklist } from "@/components/ExitChecklist";
-import { useEffect, useState } from "react";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -52,7 +52,6 @@ type MyLaunchData = {
 function MyLaunch() {
   const { profile, loading: authLoading } = useAuth();
   const qc = useQueryClient();
-  const navigate = useNavigate();
   const [comment, setComment] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [openApproved, setOpenApproved] = useState(false);
@@ -78,12 +77,6 @@ function MyLaunch() {
       return (data ?? null) as MyLaunchData | null;
     },
   });
-
-  useEffect(() => {
-    if (launch.isLoading) return;
-    const status = launch.data?.status;
-    if (status && ["live", "closed"].includes(status)) navigate({ to: "/my-growth", replace: true });
-  }, [launch.isLoading, launch.data, navigate]);
 
   if (authLoading || launch.isLoading) return <PageSkeleton label="Loading your launch" />;
   if (launch.error) return <QueryError error={launch.error} what="your launch" />;

@@ -1,0 +1,1 @@
+DROP FUNCTION public._q86_regression_suite(text);

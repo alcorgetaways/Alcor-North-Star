@@ -4,6 +4,12 @@ import { canAccess, homeFor } from "./access";
 describe("page access map", () => {
   it("BD can open staff scorecards", () => {
     expect(canAccess("/scorecard", {}, ["bd_manager"], [])).toBe(true);
+    expect(canAccess("/my-performance", {}, ["bd_manager"], [])).toBe(false);
+    expect(canAccess("/my-performance", {}, ["bd_manager", "pipeline_manager"], ["reservations_desk"])).toBe(false);
+    expect(canAccess("/my-performance", {}, ["management"], [])).toBe(false);
+    expect(canAccess("/my-performance", {}, ["team_member"], ["reservations_desk"])).toBe(true);
+    expect(canAccess("/my-performance", {}, ["team_member"], ["social_media"])).toBe(true);
+    expect(canAccess("/my-performance", {}, ["team_member"], [])).toBe(false);
   });
   it("only admins maintain holidays and activity types", () => {
     expect(canAccess("/activity-settings", {}, ["admin"], [])).toBe(true);
@@ -31,7 +37,7 @@ describe("page access map", () => {
       "/dashboard", "/my-tasks", "/launch-overview", "/clients", "/clients/new",
       "/launches/abc", "/onboarding", "/onboarding-sop", "/weekly", "/social",
       "/gbp", "/ota", "/pipeline-kpis", "/reports", "/scorecard", "/questions",
-      "/actions", "/team", "/plans", "/kpis", "/review",
+      "/actions", "/team", "/plans", "/kpis", "/review", "/my-performance",
     ];
     for (const p of staffPages) {
       expect(canAccess(p, {}, ["client"], []), p).toBe(false);
@@ -108,9 +114,9 @@ describe("page access map", () => {
 });
 
 describe("marketing landing + BD oversight", () => {
-  it("GBP head/team land on GBP Performance, social team on Social Performance", () => {
-    expect(homeFor(["pipeline_manager"], ["gbp", "website_seo"])).toBe("/gbp");
-    expect(homeFor(["team_member"], ["social_media"])).toBe("/social");
+  it("pipeline heads and team members start on the shared Dashboard", () => {
+    expect(homeFor(["pipeline_manager"], ["gbp", "website_seo"])).toBe("/dashboard");
+    expect(homeFor(["team_member"], ["social_media"])).toBe("/dashboard");
     expect(homeFor(["admin"], ["gbp"])).toBe("/dashboard");
   });
   it("BD manager can open GBP and Social performance without managing them", () => {

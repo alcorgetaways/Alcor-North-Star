@@ -35,6 +35,22 @@ const LABELS: Record<string, string> = {
   rating: "Rating",
   posts: "Posts",
   photos: "Photos",
+  // Travel Agent Connect (Mailchimp)
+  campaigns_count: "Campaigns sent",
+  emails_sent: "Emails sent",
+  unique_opens: "Unique opens",
+  open_rate: "Open rate (%)",
+  unique_clicks: "Unique clicks",
+  click_rate: "Click rate (%)",
+  unsubscribes: "Unsubscribes",
+  bounces: "Bounces",
+  // WhatsApp Marketing (Outreachable)
+  messages_sent: "Messages sent",
+  messages_delivered: "Messages delivered",
+  messages_read: "Messages read",
+  messages_failed: "Messages failed",
+  delivery_rate: "Delivery rate (%)",
+  read_rate: "Read rate (%)",
 };
 export function fetchedLabel(key: string) {
   if (LABELS[key]) return LABELS[key]!;
@@ -49,11 +65,14 @@ export function valuesOf(r: FetchedRow) {
 }
 
 /** Last 18 months of fetched source values for one client pipeline (staff only; RLS-scoped). */
-export function useFetchedRows(cp: string, source: "localo" | "metricool") {
+export function useFetchedRows(cp: string, source: "localo" | "metricool" | "mailchimp" | "outreachable") {
   return useQuery({
     queryKey: ["fetched-source", cp, source],
     enabled: !!cp,
     queryFn: async () => {
+      const communication = source === "mailchimp" || source === "outreachable";
+      const rows: FetchedRow[] = [];
+      for (let offset = 0; ; offset += 1000) {
       const { data, error } = await supabase
         .from("kpi_fetched_values")
         .select("id, month, status, fetched_values, corrected_values, mapping_id, kpi_source_mappings(external_name)")
@@ -61,9 +80,11 @@ export function useFetchedRows(cp: string, source: "localo" | "metricool") {
         .eq("source", source)
         .eq("is_partial", false)
         .order("month", { ascending: false })
-        .limit(200);
+        .range(offset, offset + (communication ? 999 : 199));
       if (error) throw error;
-      return data as unknown as FetchedRow[];
+      rows.push(...data as unknown as FetchedRow[]);
+      if (!communication || data.length < 1000) return rows;
+      }
     },
   });
 }
@@ -87,22 +108,23 @@ export function FetchedSourcePanel({
   internal,
 }: {
   cp: string;
-  source: "localo" | "metricool";
+  source: "localo" | "metricool" | "mailchimp" | "outreachable";
   startDate: string | null | undefined;
   internal: boolean;
 }) {
   const { isManager } = useAuth();
   const qc = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
-  const { data: all = [], isLoading } = useFetchedRows(cp, source);
-  const months = Array.from(new Set(all.map((r) => r.month))).slice(0, 18);
+  const { data: all = [], isLoading, error } = useFetchedRows(cp, source);
+  const communication = source === "mailchimp" || source === "outreachable";
+  const months = Array.from(new Set(all.map((r) => r.month))).slice(0, communication ? undefined : 18);
   const rows = all.filter((r) => months.includes(r.month));
   const keys = Array.from(new Set(rows.flatMap((r) => Object.keys(valuesOf(r))).filter((k) => !k.startsWith("keyword_rank.")))).sort(
     (a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99) || a.localeCompare(b),
   );
   const multi = new Set(rows.map((r) => r.mapping_id)).size > 1;
   const now = new Date();
-  const sourceName = source === "localo" ? "Localo" : "Metricool";
+  const sourceName = { localo: "Localo", metricool: "Metricool", mailchimp: "Mailchimp", outreachable: "Outreachable" }[source];
 
   async function act(r: FetchedRow, kind: "review" | "approve"): Promise<boolean> {
     setBusy(r.id);
@@ -128,10 +150,10 @@ export function FetchedSourcePanel({
       <div className="border-b border-border/70 px-5 py-4">
         <h2 className="text-section-title font-semibold">Fetched from {sourceName}</h2>
         <p className="text-xs text-muted-foreground">
-          Last 18 months pulled automatically. Mark each month reviewed (last month only on the 1st–3rd; earlier months any time), then Management approves. The hotel sees only approved months.
+          {communication ? "Available source history." : "Last 18 months pulled automatically."} Mark each month reviewed (last month only on the 1st–3rd; earlier months any time), then Management approves. The hotel sees only approved months.
         </p>
       </div>
-      {isLoading ? (
+      {error ? <p role="alert" className="px-5 py-4 text-sm text-destructive">Could not load source history.</p> : isLoading ? (
         <p className="px-5 py-4 text-sm text-muted-foreground">Loading…</p>
       ) : rows.length === 0 ? (
         <EmptyState title={`No ${sourceName} data fetched for this hotel yet.`} />

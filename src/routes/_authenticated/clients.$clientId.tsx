@@ -13,22 +13,12 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { Badge } from "@/components/ui/badge";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { DOC_STATUSES, PROPERTY_TYPES } from "@/lib/constants";
 import { getClientLoginStatus, logLaunchEvent, resendClientInvite } from "@/lib/team.functions";
-import {
-  addClientAssignment,
-  recalculateClientAssignments,
-  removeClientAssignment,
-} from "@/lib/assignments.functions";
+import { addClientAssignment, recalculateClientAssignments, removeClientAssignment } from "@/lib/assignments.functions";
 import { average, monthLabel } from "@/lib/kpi";
 import { StatusPill } from "@/components/StatusPill";
 import { RecordLayout, type PropertyGroup } from "@/components/RecordLayout";
@@ -46,22 +36,31 @@ import { downloadHotelScorecardPdf } from "@/lib/hotel-pdf";
 import { previousMonthKey, monthOptions, monthKey } from "@/lib/kpi";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { LAUNCH_STATUS_LABEL, fmtDate, launchWeek } from "@/lib/launch";
 import { cn } from "@/lib/utils";
+import {
+  isAssignedOnboardingTaskOwnedBySomeoneElse,
+  isMovedBdFinanceOnboardingTask,
+  isRemovedGmbOnboardingTask,
+  isRetiredAm09Task,
+  isSpecialistAssignedCoreTask,
+} from "@/lib/removed-onboarding-tasks";
 import { SegmentedPill } from "@/components/SegmentedPill";
 import { ClientPayments } from "@/components/ClientPayments";
 
 const inrFmt = (n: number) => `₹${new Intl.NumberFormat("en-IN").format(n)}`;
 
 /** One Account Manager per client, editable by admin/management only (DB trigger enforces it). */
-function AccountManagerCard({ clientId, currentId, isManager }: { clientId: string; currentId: string | null; isManager: boolean }) {
+function AccountManagerCard({
+  clientId,
+  currentId,
+  isManager,
+}: {
+  clientId: string;
+  currentId: string | null;
+  isManager: boolean;
+}) {
   const qc = useQueryClient();
   const { data: staff = [] } = useQuery({
     queryKey: ["am-staff-list"],
@@ -100,9 +99,7 @@ function AccountManagerCard({ clientId, currentId, isManager }: { clientId: stri
     },
     onError: (e: Error) => toast.error(e.message),
   });
-  const resolvedName = isManager
-    ? staff.find((s) => s.id === currentId)?.full_name ?? null
-    : currentName;
+  const resolvedName = isManager ? (staff.find((s) => s.id === currentId)?.full_name ?? null) : currentName;
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border/70 bg-card px-4 py-3 text-sm">
       <span className="text-muted-foreground">Account Manager:</span>
@@ -114,7 +111,9 @@ function AccountManagerCard({ clientId, currentId, isManager }: { clientId: stri
           <SelectContent>
             <SelectItem value="none">Not assigned</SelectItem>
             {staff.map((s) => (
-              <SelectItem key={s.id} value={s.id}>{s.full_name}</SelectItem>
+              <SelectItem key={s.id} value={s.id}>
+                {s.full_name}
+              </SelectItem>
             ))}
           </SelectContent>
         </Select>
@@ -240,7 +239,9 @@ function AssignedTeamCard({ clientId, isManager }: { clientId: string; isManager
               {members.map((m) => (
                 <li key={m.id} className="flex flex-wrap items-center gap-2">
                   <span>{m.profiles?.full_name ?? "Unknown"}</span>
-                  <Badge variant="outline" className="text-xs">{m.role === "head" ? "Head" : "Team"}</Badge>
+                  <Badge variant="outline" className="text-xs">
+                    {m.role === "head" ? "Head" : "Team"}
+                  </Badge>
                   <Badge variant={m.source === "manual" ? "secondary" : "outline"} className="text-xs">
                     {m.source === "manual" ? "Manual" : "Auto"}
                   </Badge>
@@ -265,23 +266,33 @@ function AssignedTeamCard({ clientId, isManager }: { clientId: string; isManager
       {isManager ? (
         <div className="flex flex-wrap items-center gap-2 border-t border-border/70 pt-3">
           <Select value={addUser} onValueChange={setAddUser}>
-            <SelectTrigger className="h-8 w-44"><SelectValue placeholder="Person" /></SelectTrigger>
+            <SelectTrigger className="h-8 w-44">
+              <SelectValue placeholder="Person" />
+            </SelectTrigger>
             <SelectContent>
               {staff.map((s) => (
-                <SelectItem key={s.id} value={s.id}>{s.full_name}</SelectItem>
+                <SelectItem key={s.id} value={s.id}>
+                  {s.full_name}
+                </SelectItem>
               ))}
             </SelectContent>
           </Select>
           <Select value={addPipeline} onValueChange={setAddPipeline}>
-            <SelectTrigger className="h-8 w-44"><SelectValue placeholder="Pipeline" /></SelectTrigger>
+            <SelectTrigger className="h-8 w-44">
+              <SelectValue placeholder="Pipeline" />
+            </SelectTrigger>
             <SelectContent>
               {pipelineOpts.map((p) => (
-                <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
+                <SelectItem key={p.id} value={p.id}>
+                  {p.name}
+                </SelectItem>
               ))}
             </SelectContent>
           </Select>
           <Select value={addRole} onValueChange={(v) => setAddRole(v as "head" | "team_member")}>
-            <SelectTrigger className="h-8 w-32"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="h-8 w-32">
+              <SelectValue />
+            </SelectTrigger>
             <SelectContent>
               <SelectItem value="team_member">Team</SelectItem>
               <SelectItem value="head">Head</SelectItem>
@@ -302,7 +313,7 @@ function AssignedTeamCard({ clientId, isManager }: { clientId: string; isManager
 }
 
 function LaunchCard({ clientId }: { clientId: string }) {
-  const { isManager, isBD, roles } = useAuth();
+  const { user, isManager, isBD, roles } = useAuth();
   const canCommercial = roles.some((r) => ["admin", "management", "bd_manager", "finance"].includes(r));
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -316,7 +327,10 @@ function LaunchCard({ clientId }: { clientId: string }) {
     queryKey: ["closing-reasons"],
     enabled: closeOpen,
     queryFn: async () => {
-      const { data, error } = await supabase.from("closing_reasons").select("code, label, is_churn, requires_notes").order("sort_order");
+      const { data, error } = await supabase
+        .from("closing_reasons")
+        .select("code, label, is_churn, requires_notes")
+        .order("sort_order");
       if (error) throw error;
       return data as Array<{ code: string; label: string; is_churn: boolean; requires_notes: boolean }>;
     },
@@ -326,14 +340,32 @@ function LaunchCard({ clientId }: { clientId: string }) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("client_launches")
-        .select("id, status, day0_date, launch_date, closed_reason, no_launch_checklist, core_onboarding_completed_at, plans(name, duration_weeks, sort_order), client_gates(gate_code, status), client_tasks(id, status), historical_launch_tasks(id, status)")
+        .select(
+          "id, status, day0_date, launch_date, closed_reason, no_launch_checklist, core_onboarding_completed_at, plans(name, duration_weeks, sort_order), client_gates(gate_code, status), client_tasks(id, status, phase, module_code, code, name, assignee_id), historical_launch_tasks(id, status)",
+        )
         .eq("client_id", clientId)
         .order("created_at", { ascending: false });
       if (error) throw error;
       return data as unknown as Array<{
-        id: string; status: string; day0_date: string | null; launch_date: string | null; closed_reason: string | null; no_launch_checklist: boolean;
-        core_onboarding_completed_at: string | null; client_gates: Array<{ gate_code: string; status: string }>;
-        plans: { name: string; duration_weeks: number; sort_order: number } | null; client_tasks: Array<{ id: string; status: string }>; historical_launch_tasks: Array<{ id: string; status: string }>;
+        id: string;
+        status: string;
+        day0_date: string | null;
+        launch_date: string | null;
+        closed_reason: string | null;
+        no_launch_checklist: boolean;
+        core_onboarding_completed_at: string | null;
+        client_gates: Array<{ gate_code: string; status: string }>;
+        plans: { name: string; duration_weeks: number; sort_order: number } | null;
+        client_tasks: Array<{
+          id: string;
+          status: string;
+          phase: string;
+          module_code: string;
+          code: string;
+          name: string;
+          assignee_id: string | null;
+        }>;
+        historical_launch_tasks: Array<{ id: string; status: string }>;
       }>;
     },
   });
@@ -358,12 +390,21 @@ function LaunchCard({ clientId }: { clientId: string }) {
   });
   const resendLogin = useMutation({
     mutationFn: () => resendClientInvite({ data: { client_id: clientId, origin: window.location.origin } }),
-    onSuccess: (r) =>
-      toast.success(r.sent === "invite" ? `Invite sent to ${r.email}` : `New set-password link sent to ${r.email}`),
+    onSuccess: (r) => toast.success(`Login email queued for ${r.email}`),
     onError: (e: Error) => toast.error(e.message),
   });
 
   const latest = launches.data?.[0];
+  const launchProgress = useQuery({
+    queryKey: ["launch-progress", latest?.id],
+    enabled: Boolean(latest?.id) && !latest?.no_launch_checklist,
+    queryFn: async () => {
+      if (!latest) return null;
+      const { data, error } = await supabase.rpc("get_launch_progress", { _launch_id: latest.id });
+      if (error) throw error;
+      return data as { total: number; done: number; pct: number } | null;
+    },
+  });
   // Commercial terms come through the security-definer RPC (column-locked in the DB).
   const commercials = useQuery({
     queryKey: ["launch-commercials", latest?.id],
@@ -384,7 +425,10 @@ function LaunchCard({ clientId }: { clientId: string }) {
   const upgrade = useMutation({
     mutationFn: async (planCode: string) => {
       if (!latest) throw new Error("No launch to upgrade");
-      const { data, error } = await supabase.rpc("start_upgrade", { _from_launch_id: latest.id, _to_plan_code: planCode });
+      const { data, error } = await supabase.rpc("start_upgrade", {
+        _from_launch_id: latest.id,
+        _to_plan_code: planCode,
+      });
       if (error) throw error;
       return data as string;
     },
@@ -441,7 +485,9 @@ function LaunchCard({ clientId }: { clientId: string }) {
         <CardContent className="text-sm">
           {isManager || isBD ? (
             <Button asChild size="sm">
-              <Link to="/clients/new" search={{ clientId, step: 1 }}>Start launch</Link>
+              <Link to="/clients/new" search={{ clientId, step: 1 }}>
+                Start launch
+              </Link>
             </Button>
           ) : (
             <p className="text-muted-foreground">No launch yet.</p>
@@ -452,9 +498,21 @@ function LaunchCard({ clientId }: { clientId: string }) {
   }
   const n = latest.plans?.duration_weeks ?? 0;
   const week = launchWeek(latest.day0_date, n);
-  const done = latest.client_tasks.filter((t) => t.status === "done" || t.status === "not_applicable").length;
-  const pct = latest.client_tasks.length ? Math.round((done / latest.client_tasks.length) * 100) : 0;
-  const coreLive = latest.no_launch_checklist || latest.core_onboarding_completed_at != null || latest.client_gates.some((g) => g.gate_code === "gate_a" && g.status === "signed");
+  const visibleLaunchTasks = latest.client_tasks.filter(
+    (t) =>
+      !isRetiredAm09Task(t) &&
+      !isRemovedGmbOnboardingTask(t) &&
+      !isMovedBdFinanceOnboardingTask(t) &&
+      !isSpecialistAssignedCoreTask(t) &&
+      (isManager || roles.includes("bd_manager") || !isAssignedOnboardingTaskOwnedBySomeoneElse(t, user?.id)),
+  );
+  const done = visibleLaunchTasks.filter((t) => t.status === "done" || t.status === "not_applicable").length;
+  const pct =
+    launchProgress.data?.pct ?? (visibleLaunchTasks.length ? Math.round((done / visibleLaunchTasks.length) * 100) : 0);
+  const coreLive =
+    latest.no_launch_checklist ||
+    latest.core_onboarding_completed_at != null ||
+    latest.client_gates.some((g) => g.gate_code === "gate_a" && g.status === "signed");
   const displayStatus = coreLive && latest.status === "active" ? "live" : latest.status;
   const history = launches.data!.slice(1);
   const higherPlans = (plans.data ?? []).filter((p) => latest.plans && p.sort_order > latest.plans.sort_order);
@@ -464,7 +522,14 @@ function LaunchCard({ clientId }: { clientId: string }) {
       <CardHeader className="pb-2">
         <CardTitle className="flex flex-wrap items-center gap-2 text-section-title font-semibold">
           Launch
-          <StatusBadge status={displayStatus} label={displayStatus === "live" && latest.status === "active" ? "Live" : LAUNCH_STATUS_LABEL[displayStatus] ?? displayStatus} />
+          <StatusBadge
+            status={displayStatus}
+            label={
+              displayStatus === "live" && latest.status === "active"
+                ? "Live"
+                : (LAUNCH_STATUS_LABEL[displayStatus] ?? displayStatus)
+            }
+          />
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
@@ -474,46 +539,88 @@ function LaunchCard({ clientId }: { clientId: string }) {
               Every launch for this hotel is closed{latest.closed_reason ? ` — ${latest.closed_reason}` : ""}.
             </p>
             {(isManager || isBD) && !relaunchOpen ? (
-              <Button size="sm" onClick={() => setRelaunchOpen(true)}>Re-launch</Button>
+              <Button size="sm" onClick={() => setRelaunchOpen(true)}>
+                Re-launch
+              </Button>
             ) : null}
             {relaunchOpen ? (
               <div className="flex flex-wrap items-center gap-2">
                 <Select value={relaunchPlan} onValueChange={setRelaunchPlan}>
-                  <SelectTrigger className="h-8 w-56"><SelectValue placeholder="Select plan" /></SelectTrigger>
+                  <SelectTrigger className="h-8 w-56">
+                    <SelectValue placeholder="Select plan" />
+                  </SelectTrigger>
                   <SelectContent>
                     {(plans.data ?? []).map((p) => (
-                      <SelectItem key={p.id} value={p.code}>{p.name}</SelectItem>
+                      <SelectItem key={p.id} value={p.code}>
+                        {p.name}
+                      </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-                <Button size="sm" disabled={!relaunchPlan || relaunch.isPending} onClick={() => relaunch.mutate(relaunchPlan)}>
+                <Button
+                  size="sm"
+                  disabled={!relaunchPlan || relaunch.isPending}
+                  onClick={() => relaunch.mutate(relaunchPlan)}
+                >
                   {relaunch.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}Create relaunch
                 </Button>
-                <Button size="sm" variant="ghost" onClick={() => setRelaunchOpen(false)}>Cancel</Button>
+                <Button size="sm" variant="ghost" onClick={() => setRelaunchOpen(false)}>
+                  Cancel
+                </Button>
               </div>
             ) : null}
           </div>
         ) : (
           <>
-            {latest.no_launch_checklist ? <p className="font-medium">{latest.historical_launch_tasks.length ? `Historical onboarding complete · ${latest.historical_launch_tasks.length} tasks done` : "Live, no checklist"}</p> : <><p>{latest.plans?.name} · {week === null ? "Not started" : `Week ${week} of ${n}`} · {pct}% done</p>
-            {coreLive && latest.status === "active" ? <p className="text-xs text-muted-foreground">Core onboarding complete. Assigned pipelines continue through their roadmap gates.</p> : null}
-            <div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full bg-primary" style={{ width: `${pct}%` }} /></div></>}
+            {latest.no_launch_checklist ? (
+              <p className="font-medium">
+                {latest.historical_launch_tasks.length
+                  ? `Historical onboarding complete · ${latest.historical_launch_tasks.length} tasks done`
+                  : "Live, no checklist"}
+              </p>
+            ) : (
+              <>
+                <p>
+                  {latest.plans?.name} · {week === null ? "Not started" : `Week ${week} of ${n}`} · {pct}% done
+                </p>
+                {coreLive && latest.status === "active" ? (
+                  <p className="text-xs text-muted-foreground">
+                    Core onboarding complete. Assigned pipelines continue through their roadmap gates.
+                  </p>
+                ) : null}
+                <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                  <div className="h-full bg-primary" style={{ width: `${pct}%` }} />
+                </div>
+              </>
+            )}
           </>
         )}
         {canCommercial && commercials.data ? (
           <div className="grid grid-cols-2 gap-x-6 gap-y-1 border-t border-border/70 pt-3 text-xs sm:grid-cols-3">
             {commercials.data.retainer_inr != null ? (
-              <p><span className="text-muted-foreground">Retainer: </span>{inrFmt(Number(commercials.data.retainer_inr))} + GST</p>
+              <p>
+                <span className="text-muted-foreground">Retainer: </span>
+                {inrFmt(Number(commercials.data.retainer_inr))} + GST
+              </p>
             ) : null}
             {commercials.data.setup_fee_inr != null && Number(commercials.data.setup_fee_inr) > 0 ? (
-              <p><span className="text-muted-foreground">Setup fee: </span>{inrFmt(Number(commercials.data.setup_fee_inr))}</p>
+              <p>
+                <span className="text-muted-foreground">Setup fee: </span>
+                {inrFmt(Number(commercials.data.setup_fee_inr))}
+              </p>
             ) : null}
             {commercials.data.deposit_inr != null && Number(commercials.data.deposit_inr) > 0 ? (
-              <p><span className="text-muted-foreground">Deposit: </span>{inrFmt(Number(commercials.data.deposit_inr))}</p>
+              <p>
+                <span className="text-muted-foreground">Deposit: </span>
+                {inrFmt(Number(commercials.data.deposit_inr))}
+              </p>
             ) : null}
 
             {commercials.data.advance_amount != null ? (
-              <p><span className="text-muted-foreground">Advance: </span>{inrFmt(Number(commercials.data.advance_amount))}</p>
+              <p>
+                <span className="text-muted-foreground">Advance: </span>
+                {inrFmt(Number(commercials.data.advance_amount))}
+              </p>
             ) : null}
           </div>
         ) : null}
@@ -525,14 +632,21 @@ function LaunchCard({ clientId }: { clientId: string }) {
           >
             Open launch board
           </Link>
-          <span className="self-center text-xs text-muted-foreground" title="The launch board is the task grid and gates of this launch (one purchase). Closed launches stay in the history below.">
+          <span
+            className="self-center text-xs text-muted-foreground"
+            title="The launch board is the task grid and gates of this launch (one purchase). Closed launches stay in the history below."
+          >
             Tasks &amp; gates for this launch
           </span>
           {latest.status === "live" && (isManager || isBD) ? (
-            <Button size="sm" variant="outline" onClick={() => setUpgradeOpen(true)}>Upgrade plan</Button>
+            <Button size="sm" variant="outline" onClick={() => setUpgradeOpen(true)}>
+              Upgrade plan
+            </Button>
           ) : null}
           {!["closed", "completed", "cancelled"].includes(latest.status) && (isManager || isBD) ? (
-            <Button size="sm" variant="outline" onClick={() => setCloseOpen(true)}>Close launch</Button>
+            <Button size="sm" variant="outline" onClick={() => setCloseOpen(true)}>
+              Close launch
+            </Button>
           ) : null}
         </div>
         {isManager || isBD ? (
@@ -578,7 +692,8 @@ function LaunchCard({ clientId }: { clientId: string }) {
             <DialogTitle className="text-card-title font-semibold">Upgrade plan</DialogTitle>
             <DialogDescription>
               A fresh draft launch is created for the new plan. Departments the plans share carry over to the Team step;
-              Day 0 then needs the new agreement {latest.plans?.name.startsWith("Diamond") ? "" : ""}(and NOC for Diamond plans) uploaded fresh.
+              Day 0 then needs the new agreement {latest.plans?.name.startsWith("Diamond") ? "" : ""}(and NOC for
+              Diamond plans) uploaded fresh.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2 text-sm">
@@ -604,19 +719,22 @@ function LaunchCard({ clientId }: { clientId: string }) {
           <DialogHeader>
             <DialogTitle className="text-card-title font-semibold">Close launch</DialogTitle>
             <DialogDescription>
-              The launch and its terms are preserved. A closing reason is required; churn reporting
-              counts only the reasons marked as churn.
+              The launch and its terms are preserved. A closing reason is required; churn reporting counts only the
+              reasons marked as churn.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 text-sm">
             <div className="space-y-1">
               <Label>Closing reason</Label>
               <Select value={closeReason} onValueChange={setCloseReason}>
-                <SelectTrigger><SelectValue placeholder="Select reason" /></SelectTrigger>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select reason" />
+                </SelectTrigger>
                 <SelectContent>
                   {(closingReasons.data ?? []).map((r) => (
                     <SelectItem key={r.code} value={r.code}>
-                      {r.label}{r.is_churn ? " (churn)" : ""}
+                      {r.label}
+                      {r.is_churn ? " (churn)" : ""}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -626,7 +744,11 @@ function LaunchCard({ clientId }: { clientId: string }) {
               <Label>
                 Notes{closingReasons.data?.find((r) => r.code === closeReason)?.requires_notes ? " (required)" : ""}
               </Label>
-              <Input value={closeNotes} onChange={(e) => setCloseNotes(e.target.value)} placeholder="Optional details" />
+              <Input
+                value={closeNotes}
+                onChange={(e) => setCloseNotes(e.target.value)}
+                placeholder="Optional details"
+              />
             </div>
             <Button
               size="sm"
@@ -636,7 +758,9 @@ function LaunchCard({ clientId }: { clientId: string }) {
                 closeLaunch.isPending ||
                 Boolean(closingReasons.data?.find((r) => r.code === closeReason)?.requires_notes && !closeNotes.trim())
               }
-              onClick={() => latest && closeLaunch.mutate({ id: latest.id, reason: closeReason, notes: closeNotes.trim() || null })}
+              onClick={() =>
+                latest && closeLaunch.mutate({ id: latest.id, reason: closeReason, notes: closeNotes.trim() || null })
+              }
             >
               {closeLaunch.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
               Close launch
@@ -682,7 +806,9 @@ function ClientProfile() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("clients")
-        .select("*, client_pipelines(id, pipeline_id, weight, status, monthly_target, pipelines(name, code), profiles:manager_id(full_name)), client_launches(id, status, no_launch_checklist, core_onboarding_completed_at, created_at, client_gates(gate_code, status))")
+        .select(
+          "*, client_pipelines(id, pipeline_id, weight, status, monthly_target, pipelines(name, code), profiles:manager_id(full_name)), client_launches(id, status, no_launch_checklist, core_onboarding_completed_at, created_at, client_gates(gate_code, status))",
+        )
         .eq("id", clientId)
         .single();
       if (error) throw error;
@@ -702,7 +828,14 @@ function ClientProfile() {
           pipelines: { name: string; code: string } | null;
           profiles: { full_name: string } | null;
         }>;
-        client_launches: Array<{ id: string; status: string; no_launch_checklist: boolean; core_onboarding_completed_at: string | null; created_at: string; client_gates: Array<{ gate_code: string; status: string }> }>;
+        client_launches: Array<{
+          id: string;
+          status: string;
+          no_launch_checklist: boolean;
+          core_onboarding_completed_at: string | null;
+          created_at: string;
+          client_gates: Array<{ gate_code: string; status: string }>;
+        }>;
       };
     },
   });
@@ -765,8 +898,12 @@ function ClientProfile() {
       const { data, error } = await supabase.rpc("launch_commercials", { _launch_id: latestLaunchId! });
       if (error) throw error;
       return data as {
-        retainer_inr?: number | null; setup_fee_inr?: number | null; deposit_inr?: number | null;
-        commission_direct_pct?: number | null; commission_ota_pct?: number | null; advance_amount?: number | null;
+        retainer_inr?: number | null;
+        setup_fee_inr?: number | null;
+        deposit_inr?: number | null;
+        commission_direct_pct?: number | null;
+        commission_ota_pct?: number | null;
+        advance_amount?: number | null;
       } | null;
     },
   });
@@ -804,7 +941,11 @@ function ClientProfile() {
       qc.invalidateQueries({ queryKey: ["client-docs", clientId] });
       if (v.status === "verified" && latestLaunchId) {
         logLaunchEvent({
-          data: { launch_id: latestLaunchId, kind: "document_verified", details: { doc_type: v.doc_type, status: "verified" } },
+          data: {
+            launch_id: latestLaunchId,
+            kind: "document_verified",
+            details: { doc_type: v.doc_type, status: "verified" },
+          },
         })
           .then(() => qc.invalidateQueries({ queryKey: ["launch-events", latestLaunchId] }))
           .catch(() => undefined);
@@ -826,7 +967,12 @@ function ClientProfile() {
 
   const clientCode = (client["client_code"] as string | null) ?? null;
   const statusLaunch = [...client.client_launches].sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
-  const coreLive = Boolean(statusLaunch && (statusLaunch.no_launch_checklist || statusLaunch.core_onboarding_completed_at || statusLaunch.client_gates.some((g) => g.gate_code === "gate_a" && g.status === "signed")));
+  const coreLive = Boolean(
+    statusLaunch &&
+    (statusLaunch.no_launch_checklist ||
+      statusLaunch.core_onboarding_completed_at ||
+      statusLaunch.client_gates.some((g) => g.gate_code === "gate_a" && g.status === "signed")),
+  );
   const clientDisplayStatus = coreLive && statusLaunch?.status === "active" ? "live" : client.onboarding_status;
   const money = (v: number | null | undefined) => (v != null ? inrFmt(Number(v)) : "—");
   const properties: PropertyGroup[] = [
@@ -835,7 +981,10 @@ function ClientProfile() {
           {
             title: "Contract",
             rows: [
-              { label: "Retainer / month", value: comm.retainer_inr != null ? `${money(comm.retainer_inr)} + GST` : "—" },
+              {
+                label: "Retainer / month",
+                value: comm.retainer_inr != null ? `${money(comm.retainer_inr)} + GST` : "—",
+              },
               { label: "Setup fee", value: money(comm.setup_fee_inr) },
               { label: "Deposit", value: money(comm.deposit_inr) },
               { label: "Advance", value: money(comm.advance_amount) },
@@ -893,7 +1042,9 @@ function ClientProfile() {
       <RecordLayout
         breadcrumb={[{ label: "Clients", to: "/clients" }, { label: client.hotel_name }]}
         title={client.hotel_name}
-        meta={[client.property_type ?? "Property type not set", [client.city, client.state].filter(Boolean).join(", ")].filter(Boolean).join(" · ")}
+        meta={[client.property_type ?? "Property type not set", [client.city, client.state].filter(Boolean).join(", ")]
+          .filter(Boolean)
+          .join(" · ")}
         badges={
           <>
             {clientCode ? (
@@ -901,17 +1052,24 @@ function ClientProfile() {
                 {clientCode}
               </span>
             ) : null}
-            <StatusBadge status={clientDisplayStatus} label={clientDisplayStatus === "live" ? "Live" : clientDisplayStatus} />
+            <StatusBadge
+              status={clientDisplayStatus}
+              label={clientDisplayStatus === "live" ? "Live" : clientDisplayStatus}
+            />
             <StatusBadge status={client.payment_status} label={`Payment: ${client.payment_status}`} />
           </>
         }
         actions={
           <>
             {isManager || isBD ? (
-              <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>Edit</Button>
+              <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
+                Edit
+              </Button>
             ) : null}
             {isManager ? (
-              <Button variant="outline" size="sm" onClick={() => setMergeOpen(true)}>Merge duplicate</Button>
+              <Button variant="outline" size="sm" onClick={() => setMergeOpen(true)}>
+                Merge duplicate
+              </Button>
             ) : null}
             {isManager || isBD ? (
               <Select value={pdfMonth} onValueChange={setPdfMonth}>
@@ -932,7 +1090,10 @@ function ClientProfile() {
                 variant="outline"
                 size="sm"
                 disabled={!pdfCard}
-                onClick={() => pdfCard && downloadHotelScorecardPdf(client.hotel_name, pdfCard, false, client.property_type, clientCode)}
+                onClick={() =>
+                  pdfCard &&
+                  downloadHotelScorecardPdf(client.hotel_name, pdfCard, false, client.property_type, clientCode)
+                }
               >
                 Hotel PDF
               </Button>
@@ -940,7 +1101,12 @@ function ClientProfile() {
           </>
         }
         tabs={
-          <SegmentedPill ariaLabel="Client sections" items={TABS.map((t) => ({ value: t.id, label: t.label }))} value={tab} onChange={setTab} />
+          <SegmentedPill
+            ariaLabel="Client sections"
+            items={TABS.map((t) => ({ value: t.id, label: t.label }))}
+            value={tab}
+            onChange={setTab}
+          />
         }
         properties={properties}
       >
@@ -959,19 +1125,23 @@ function ClientProfile() {
 
         {tab === "pipelines" ? (
           client.client_pipelines.filter((cp) => cp.status !== "ended").length === 0 ? (
-            <p className="text-small text-muted-foreground">No pipelines allocated yet — the active launch has no services.</p>
+            <p className="text-small text-muted-foreground">
+              No pipelines allocated yet — the active launch has no services.
+            </p>
           ) : (
-            client.client_pipelines.filter((cp) => cp.status !== "ended").map((cp) => (
-              <div key={cp.id} className="card-surface flex flex-wrap items-center justify-between gap-3 p-5">
-                <div>
-                  <p className="font-medium">{cp.pipelines?.name}</p>
-                  <p className="text-label text-muted-foreground">
-                    Manager: {cp.profiles?.full_name ?? "Unassigned"} · Weight {cp.weight}
-                  </p>
+            client.client_pipelines
+              .filter((cp) => cp.status !== "ended")
+              .map((cp) => (
+                <div key={cp.id} className="card-surface flex flex-wrap items-center justify-between gap-3 p-5">
+                  <div>
+                    <p className="font-medium">{cp.pipelines?.name}</p>
+                    <p className="text-label text-muted-foreground">
+                      Manager: {cp.profiles?.full_name ?? "Unassigned"} · Weight {cp.weight}
+                    </p>
+                  </div>
+                  <StatusBadge status={cp.status} label={cp.status} />
                 </div>
-                <StatusBadge status={cp.status} label={cp.status} />
-              </div>
-            ))
+              ))
           )
         ) : null}
 
@@ -982,17 +1152,30 @@ function ClientProfile() {
             {(() => {
               const names = gbpProfileNames[clientId]?.length
                 ? gbpProfileNames[clientId]!
-                : (typeof client["gbp_profile_name"] === "string" && client["gbp_profile_name"] ? [String(client["gbp_profile_name"])] : []);
+                : typeof client["gbp_profile_name"] === "string" && client["gbp_profile_name"]
+                  ? [String(client["gbp_profile_name"])]
+                  : [];
               return names.length ? (
                 <div className="card-surface space-y-1 p-4 text-small text-muted-foreground">
                   {names.map((n) => (
-                    <p key={n}>Google Business Profile: <span className="font-medium text-foreground">{n}</span></p>
+                    <p key={n}>
+                      Google Business Profile: <span className="font-medium text-foreground">{n}</span>
+                    </p>
                   ))}
                 </div>
               ) : null;
             })()}
             <GbpClientSubTabs
-              performance={<div className="card-surface flex flex-wrap items-center justify-between gap-3 p-5"><p className="text-[0.875rem] text-muted-foreground">Localo analytics for this hotel live in the Performance tab.</p><Button type="button" variant="outline" onClick={() => setTab("performance")}>Open Performance</Button></div>}
+              performance={
+                <div className="card-surface flex flex-wrap items-center justify-between gap-3 p-5">
+                  <p className="text-[0.875rem] text-muted-foreground">
+                    Localo analytics for this hotel live in the Performance tab.
+                  </p>
+                  <Button type="button" variant="outline" onClick={() => setTab("performance")}>
+                    Open Performance
+                  </Button>
+                </div>
+              }
               tasks={
                 <GbpDutyTasks
                   clientPipelineId={gbpCp.id}
@@ -1038,7 +1221,12 @@ function ClientProfile() {
                 render: (d) =>
                   isManager || isBD ? (
                     d.file_path ? (
-                      <Button variant="ghost" size="sm" className="h-7 px-2 text-label" onClick={() => viewDocFile(d.file_path!)}>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 px-2 text-label"
+                        onClick={() => viewDocFile(d.file_path!)}
+                      >
                         View
                       </Button>
                     ) : (
@@ -1073,7 +1261,13 @@ function ClientProfile() {
           />
         ) : null}
 
-        {tab === "performance" ? <HotelMainKpis clientId={clientId} month={lastCompleteMonthIST(new Date())} exclude={["gbp", "social_media"]} /> : null}
+        {tab === "performance" ? (
+          <HotelMainKpis
+            clientId={clientId}
+            month={lastCompleteMonthIST(new Date())}
+            exclude={["gbp", "social_media"]}
+          />
+        ) : null}
         {tab === "performance" && (gbpCp || socialCp) ? (
           <div className="mb-8 space-y-8">
             {gbpCp ? (
@@ -1143,11 +1337,35 @@ function ClientProfile() {
   );
 }
 
-function EditBasicsDialog({ clientId, open, onClose, client }: {
-  clientId: string; open: boolean; onClose: () => void; client: Record<string, unknown>;
+function EditBasicsDialog({
+  clientId,
+  open,
+  onClose,
+  client,
+}: {
+  clientId: string;
+  open: boolean;
+  onClose: () => void;
+  client: Record<string, unknown>;
 }) {
   const qc = useQueryClient();
-  type C = Partial<Record<"extra_fields"|"hotel_name"|"owner_name"|"email"|"mobile"|"whatsapp"|"city"|"state"|"address"|"number_of_rooms"|"property_type"|"website", unknown>>;
+  type C = Partial<
+    Record<
+      | "extra_fields"
+      | "hotel_name"
+      | "owner_name"
+      | "email"
+      | "mobile"
+      | "whatsapp"
+      | "city"
+      | "state"
+      | "address"
+      | "number_of_rooms"
+      | "property_type"
+      | "website",
+      unknown
+    >
+  >;
   const c = client as C;
   const ef = (c.extra_fields ?? {}) as Record<string, string>;
   const [form, setForm] = useState({
@@ -1168,7 +1386,8 @@ function EditBasicsDialog({ clientId, open, onClose, client }: {
     website: (c.website as string) ?? "",
   });
   const [busy, setBusy] = useState(false);
-  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value });
+  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setForm({ ...form, [k]: e.target.value });
 
   async function save() {
     if (!form.hotel_name.trim()) {
@@ -1242,11 +1461,20 @@ function EditBasicsDialog({ clientId, open, onClose, client }: {
             <div key={f.k} className="space-y-1.5">
               <Label>{f.label}</Label>
               {f.k === "property_type" ? (
-                <Select value={form.property_type || "__none"} onValueChange={(v) => setForm({ ...form, property_type: v === "__none" ? "" : v })}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                <Select
+                  value={form.property_type || "__none"}
+                  onValueChange={(v) => setForm({ ...form, property_type: v === "__none" ? "" : v })}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="__none">Not set</SelectItem>
-                    {PROPERTY_TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+                    {PROPERTY_TYPES.map((t) => (
+                      <SelectItem key={t} value={t}>
+                        {t}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               ) : (
@@ -1320,7 +1548,9 @@ function MergeDialog({
     queryFn: async () => {
       const { data, error } = await supabase
         .from("clients")
-        .select("id, hotel_name, owner_name, contact_person, email, mobile, whatsapp, address, city, state, country, pin_code, website, gst_number")
+        .select(
+          "id, hotel_name, owner_name, contact_person, email, mobile, whatsapp, address, city, state, country, pin_code, website, gst_number",
+        )
         .in("id", [survivorId, mergedId]);
       if (error) throw error;
       const rows = data as unknown as MergeRow[];
@@ -1361,19 +1591,29 @@ function MergeDialog({
         <DialogHeader>
           <DialogTitle className="text-card-title font-semibold">Merge a duplicate into {survivorName}</DialogTitle>
           <DialogDescription>
-            This record survives. All launches, tasks, documents, payments, notes and KPI rows of the
-            duplicate move here. The merge is logged and can be undone from the merge record.
+            This record survives. All launches, tasks, documents, payments, notes and KPI rows of the duplicate move
+            here. The merge is logged and can be undone from the merge record.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4 text-sm">
           <div className="space-y-1.5">
             <Label>Duplicate record (will be merged away)</Label>
-            <Select value={mergedId} onValueChange={(v) => { setMergedId(v); setChoices({}); setConfirm(false); }}>
-              <SelectTrigger><SelectValue placeholder="Select the duplicate hotel" /></SelectTrigger>
+            <Select
+              value={mergedId}
+              onValueChange={(v) => {
+                setMergedId(v);
+                setChoices({});
+                setConfirm(false);
+              }}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="Select the duplicate hotel" />
+              </SelectTrigger>
               <SelectContent>
                 {(candidates.data ?? []).map((c) => (
                   <SelectItem key={c.id} value={c.id}>
-                    {c.hotel_name}{c.city ? ` — ${c.city}` : ""}
+                    {c.hotel_name}
+                    {c.city ? ` — ${c.city}` : ""}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -1390,7 +1630,11 @@ function MergeDialog({
                   key: "field",
                   header: "Field",
                   render: (f) => (
-                    <span className={cn("font-medium", (survivor[f.key] ?? "") !== (merged[f.key] ?? "") && "bg-warning/5")}>{f.label}</span>
+                    <span
+                      className={cn("font-medium", (survivor[f.key] ?? "") !== (merged[f.key] ?? "") && "bg-warning/5")}
+                    >
+                      {f.label}
+                    </span>
                   ),
                 },
                 {
@@ -1403,9 +1647,20 @@ function MergeDialog({
                     return (
                       <label className="flex items-center gap-2">
                         {differs ? (
-                          <input type="radio" name={`merge-${f.key}`} checked={choice === "survivor"} onChange={() => setChoices({ ...choices, [f.key]: "survivor" })} />
+                          <input
+                            type="radio"
+                            name={`merge-${f.key}`}
+                            checked={choice === "survivor"}
+                            onChange={() => setChoices({ ...choices, [f.key]: "survivor" })}
+                          />
                         ) : null}
-                        <span className={differs && choice !== "survivor" ? "text-muted-foreground line-through" : undefined}>{a || "—"}</span>
+                        <span
+                          className={
+                            differs && choice !== "survivor" ? "text-muted-foreground line-through" : undefined
+                          }
+                        >
+                          {a || "—"}
+                        </span>
                       </label>
                     );
                   },
@@ -1421,9 +1676,18 @@ function MergeDialog({
                     return (
                       <label className="flex items-center gap-2">
                         {differs ? (
-                          <input type="radio" name={`merge-${f.key}`} checked={choice === "merged"} onChange={() => setChoices({ ...choices, [f.key]: "merged" })} />
+                          <input
+                            type="radio"
+                            name={`merge-${f.key}`}
+                            checked={choice === "merged"}
+                            onChange={() => setChoices({ ...choices, [f.key]: "merged" })}
+                          />
                         ) : null}
-                        <span className={differs && choice !== "merged" ? "text-muted-foreground line-through" : undefined}>{b || "—"}</span>
+                        <span
+                          className={differs && choice !== "merged" ? "text-muted-foreground line-through" : undefined}
+                        >
+                          {b || "—"}
+                        </span>
                       </label>
                     );
                   },
@@ -1434,8 +1698,8 @@ function MergeDialog({
 
           {mergedId ? (
             <label className="flex items-center gap-2">
-              <input type="checkbox" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} />
-              I understand the duplicate record will be marked as merged and cannot be edited further
+              <input type="checkbox" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} />I understand the
+              duplicate record will be marked as merged and cannot be edited further
             </label>
           ) : null}
 

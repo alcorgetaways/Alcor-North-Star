@@ -3,7 +3,7 @@ import autoTable from "jspdf-autotable";
 import { APP_NAME, APP_TAGLINE } from "./constants";
 import { monthLabel, pct } from "./kpi";
 import { propertyWord } from "./constants";
-import type { CombinedReport } from "./combined-report";
+import { combinedInfluencerRows, type CombinedReport } from "./combined-report";
 
 const NAVY: [number, number, number] = [15, 27, 56];
 const GOLD: [number, number, number] = [193, 154, 76];
@@ -128,6 +128,7 @@ export function downloadCombinedReportPdf(report: CombinedReport) {
   doc.setFontSize(18); doc.text(pdfText(`MY GROWTH — ${report.hotel_name}`), 40, y);
   y += 24; doc.setFontSize(12); doc.text(monthLabel(report.month), 40, y); y += 30;
   for (const section of report.sections) {
+    if (section.code === "influencer" && report.influencer_report) continue;
     if (y > 650) { doc.addPage(); y = 48; }
     doc.setFontSize(14); doc.text(pdfText(section.pipeline), 40, y); y += 15;
     if (section.main_kpis?.length) {
@@ -146,6 +147,13 @@ export function downloadCombinedReportPdf(report: CombinedReport) {
       for (const wrapped of doc.splitTextToSize(pdfText(line), 510) as string[]) { if (y > 770) { doc.addPage(); y = 48; } doc.text(wrapped, 40, y); y += 14; }
     }
     y += 25;
+  }
+  if (report.influencer_report) {
+    if (y > 650) { doc.addPage(); y = 48; }
+    doc.setFontSize(14); doc.text("Influencer Marketing", 40, y);
+    autoTable(doc, { startY: y + 10, head: [["Metric", "Approved snapshot"]],
+      body: combinedInfluencerRows(report.influencer_report).map((row) => row.map(pdfText)),
+      headStyles: { fillColor: NAVY }, styles: { fontSize: 9 }, margin: { left: 40, right: 40 } });
   }
   doc.save(`${report.hotel_name}-${report.month}-combined.pdf`.replace(/[^a-z0-9.]+/gi, "-"));
 }

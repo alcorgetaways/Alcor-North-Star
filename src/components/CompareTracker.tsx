@@ -62,7 +62,7 @@ export function CompareTrackerButton() {
             <DialogTitle>Compare with BD tracker</DialogTitle>
             <DialogDescription>
               Upload the tracker's "Clients" tab saved as CSV. This is a dry run: it lists differences in status, plan, retainer,
-              contact, phone, state and destination and changes nothing. New hotels are added only in North Star.
+              contact, phone, state and destination and changes nothing.
             </DialogDescription>
           </DialogHeader>
           <input type="file" accept=".csv,text/csv" onChange={(e) => onFile(e.target.files?.[0] ?? null)} className="text-sm" />

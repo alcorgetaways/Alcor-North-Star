@@ -9,7 +9,7 @@ export function whoPaysRows(tools: boolean, influencer: boolean) {
     { id: 5, item: 'CRM setup + subscription', payer: toolPayer },
     { id: 6, item: 'IVR licences & caller ID numbers', payer: toolPayer },
     { id: 7, item: 'WhatsApp automation tool + API balance', payer: toolPayer },
-    { id: 8, item: 'Email marketing tool', payer: toolPayer },
+    { id: 8, item: 'Travel Agent Connect tool', payer: toolPayer },
     { id: 9, item: 'OTA commissions & paid OTA programmes', payer: 'Hotel pays the OTA directly' },
     { id: 10, item: 'Influencer stay + F&B', payer: influencer ? 'Hotel provides' : 'Not applicable — influencer marketing not in this plan' },
     { id: 11, item: 'Influencer travel, safaris & outside activities', payer: 'Not included' },

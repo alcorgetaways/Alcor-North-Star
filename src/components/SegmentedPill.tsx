@@ -35,11 +35,11 @@ export function SegmentedPill({
 
   return (
     <div className={cn("max-w-full overflow-x-auto", className)}>
-      <div ref={wrap} role="tablist" aria-label={ariaLabel} className="relative inline-flex rounded-full border border-border bg-muted p-1">
+      <div ref={wrap} role="tablist" aria-label={ariaLabel} className="relative inline-flex rounded-full border border-white/85 bg-card p-1 shadow-[var(--shadow-glass)] backdrop-blur-[16px]">
         {box ? (
           <span
             aria-hidden="true"
-            className="absolute inset-y-1 rounded-full bg-card shadow-sm transition-[left,width] duration-[var(--motion-base)] ease-[var(--ease-spring)]"
+            className="absolute inset-y-1 rounded-full bg-primary shadow-[inset_0_-2px_0_var(--hsm-gold-soft)] transition-[left,width] duration-[var(--motion-base)] ease-[var(--ease-spring)]"
             style={{ left: box.left, width: box.width }}
           />
         ) : null}
@@ -49,7 +49,7 @@ export function SegmentedPill({
             <>
               {it.label}
               {it.count != null ? (
-                <span className={cn("ml-1.5 rounded-full px-1.5 text-label tabular-nums", active ? "bg-gold/20 text-foreground" : "bg-background/60")}>
+                <span className={cn("ml-1.5 rounded-full px-1.5 text-label tabular-nums", active ? "bg-white/20 text-white" : "bg-muted")}>
                   {it.count}
                 </span>
               ) : null}
@@ -57,7 +57,7 @@ export function SegmentedPill({
           );
           const cls = cn(
             "relative z-10 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[0.8125rem] leading-[1.125rem] font-medium transition-colors duration-[var(--motion-fast)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring",
-            active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
+            active ? "text-primary-foreground" : "text-muted-foreground hover:text-primary",
           );
           return it.to ? (
             <Link key={it.value} to={it.to as never} search={it.search as never} role="tab" aria-selected={active} data-value={it.value} className={cls}>

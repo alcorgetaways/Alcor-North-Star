@@ -119,7 +119,7 @@ const COMMISSION_FIELDS = [
 // Fixed North Star launch allocation. Several module codes belong to the same
 // roadmap workstream (for example, the GMB photos/reviews modules).
 const FIXED_MODULE_ASSIGNMENTS: Record<string, { primary: string; backup: string }> = {
-  INF: { primary: "Nisha", backup: "Anju" },
+  INF: { primary: "Nisha", backup: "" },
   TA: { primary: "Ronak", backup: "Mayank" },
   GAD: { primary: "Mohnish", backup: "Mayank" },
   PM: { primary: "Mohnish", backup: "Arvind" },
@@ -135,7 +135,7 @@ const FIXED_MODULE_ASSIGNMENTS: Record<string, { primary: string; backup: string
   RES: { primary: "Mohnish", backup: "Shalini" },
   RV: { primary: "Mohnish", backup: "" },
   BD: { primary: "Shalini", backup: "Amit" },
-  FIN: { primary: "Shalini", backup: "Amit" },
+  FIN: { primary: "Amit", backup: "Shalini" },
   AM: { primary: "Shalini", backup: "Mayank" },
 };
 
@@ -215,6 +215,7 @@ function NewClient() {
     custom_plan_id: string | null;
     addons: string[];
     crm_option: string;
+    pms_option: string;
     meta_budget_daily: string;
     google_budget_daily: string;
     advance_amount: string;
@@ -230,6 +231,7 @@ function NewClient() {
     custom_plan_id: null,
     addons: [],
     crm_option: "",
+    pms_option: "",
     meta_budget_daily: "",
     google_budget_daily: "",
     advance_amount: "",
@@ -460,7 +462,7 @@ function NewClient() {
       // Commercial columns (advance, payment ref, screenshot) are column-locked in the DB;
       // they come through the launch_commercials RPC below, not the table select.
       const LAUNCH_BASE_COLS =
-        "id, client_id, plan_id, custom_plan_id, addons, crm_option, meta_budget_daily, google_budget_daily, advance_received_at, status, day0_date, launch_date";
+        "id, client_id, plan_id, custom_plan_id, addons, crm_option, pms_option, meta_budget_daily, google_budget_daily, advance_received_at, status, day0_date, launch_date";
       const [{ data: c, error: cErr }, { data: ls, error: lErr }] = await Promise.all([
         supabase.from("clients").select("*").eq("id", clientId).maybeSingle(),
         launchIdParam
@@ -514,6 +516,7 @@ function NewClient() {
           custom_plan_id: l.custom_plan_id ?? null,
           addons: (l.addons as string[] | null) ?? [],
           crm_option: l.crm_option ?? "",
+          pms_option: l.pms_option ?? "",
           meta_budget_daily: l.meta_budget_daily ? String(l.meta_budget_daily) : "",
           google_budget_daily: l.google_budget_daily ? String(l.google_budget_daily) : "",
           advance_amount: comm.advance_amount ? String(comm.advance_amount) : "",
@@ -640,6 +643,7 @@ function NewClient() {
           quarterly_fee_inr: plan.data?.find((x) => x.id === launch.plan_id)?.quarterly_fee_inr ?? null,
           addons: launch.addons,
           crm_option: launch.crm_option || null,
+          pms_option: launch.pms_option || null,
           meta_budget_daily: launch.meta_budget_daily ? Number(launch.meta_budget_daily) : null,
           google_budget_daily: launch.google_budget_daily ? Number(launch.google_budget_daily) : null,
         })
@@ -658,6 +662,7 @@ function NewClient() {
         quarterly_fee_inr: p?.quarterly_fee_inr ?? null,
         addons: launch.addons,
         crm_option: launch.crm_option || null,
+        pms_option: launch.pms_option || null,
         meta_budget_daily: launch.meta_budget_daily ? Number(launch.meta_budget_daily) : null,
         google_budget_daily: launch.google_budget_daily ? Number(launch.google_budget_daily) : null,
         status: "draft",
@@ -1161,9 +1166,9 @@ function NewClient() {
             {planVersions.isLoading ? <p className="text-sm text-muted-foreground">Loading active base plan templates…</p> : null}
             {planVersions.error ? <p role="alert" className="text-sm text-destructive">Could not load base plan templates: {planVersions.error.message}</p> : null}
 
-            {isDiamond ? (
-              <div className="space-y-4 rounded-lg border border-border p-4">
-                <p className="text-sm font-medium">Add-ons</p>
+            <div className="space-y-4 rounded-lg border border-border p-4">
+              <p className="text-sm font-medium">Add-ons &amp; systems</p>
+              {isDiamond ? <>
                 {ADDONS.map((a) => (
                   <label key={a.key} className="flex items-center gap-3 text-sm">
                     <Checkbox
@@ -1198,8 +1203,20 @@ function NewClient() {
                     </Field>
                   ) : null}
                 </div>
+              </> : null}
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className={isDiamond ? "sm:col-start-2" : undefined}>
+                  <Field label="PMS">
+                    <Select value={launch.pms_option} onValueChange={(v) => setLaunch({ ...launch, pms_option: v })}>
+                      <SelectTrigger><SelectValue placeholder="Select PMS" /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="stayflexi">Stayflexi</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                </div>
               </div>
-            ) : null}
+            </div>
 
             <div className="flex justify-end">
               <Button onClick={savePlan} disabled={saving || !launch.plan_id || (!!launch.custom_plan_id && existingCustomPlan.isLoading)}>

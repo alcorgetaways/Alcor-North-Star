@@ -66,7 +66,7 @@ function StyleguidePage() {
       <section className="space-y-3">
         <h2 className="text-section-title font-semibold">Type scale</h2>
         <div className="card-surface space-y-3 p-5">
-          <p className="font-display text-page-title font-semibold">Page title — Fraunces 28/34 semibold</p>
+          <p className="font-display text-page-title font-semibold">Page title — Lora 30 medium</p>
           <p className="text-section-title font-semibold">Section title — 16/24 semibold</p>
           <p className="text-card-title font-medium">Card title — 14/20 medium</p>
           <p className="text-body">Body — 14/20 regular. The quick brown fox jumps over the lazy dog.</p>

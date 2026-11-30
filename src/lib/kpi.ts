@@ -125,10 +125,16 @@ export function weekLabel(week: string | null | undefined): string {
   return `${fmt(start)} – ${fmt(end)}`;
 }
 
-export function weekOptions(count = 12): Array<{ value: string; label: string }> {
+export function weekOptions(count = 12, from?: string | null): Array<{ value: string; label: string }> {
   const out: Array<{ value: string; label: string }> = [];
   const base = new Date(`${weekStart()}T00:00:00Z`);
-  for (let i = 0; i < count; i++) {
+  let n = count;
+  if (from) {
+    // Every week whose Monday-week ends on/after `from`, capped by `count`.
+    const floor = new Date(`${weekStart(new Date(Number(from.slice(0, 4)), Number(from.slice(5, 7)) - 1, Number(from.slice(8, 10))))}T00:00:00Z`);
+    n = Math.min(count, Math.floor((base.getTime() - floor.getTime()) / (7 * 86_400_000)) + 1);
+  }
+  for (let i = 0; i < Math.max(n, 1); i++) {
     const d = new Date(base);
     d.setUTCDate(d.getUTCDate() - i * 7);
     const value = d.toISOString().slice(0, 10);

@@ -27,7 +27,7 @@ export const LAUNCH_STATUS_LABEL: Record<string, string> = {
   draft: "Draft",
   proposed: "Proposed",
   awaiting_day0: "Ready to activate",
-  active: "Active",
+  active: "In progress",
   on_hold: "On hold",
   live: "Live",
   offboarding: "Offboarding",

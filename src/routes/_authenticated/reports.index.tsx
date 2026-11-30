@@ -35,6 +35,10 @@ import { average, monthKey, monthLabel, monthOptions, previousMonthKey } from "@
 import { reportTiming, TIMING_LABEL, useCreateMonthlyReports } from "@/lib/scorecard";
 
 export const Route = createFileRoute("/_authenticated/reports/")({
+  validateSearch: (search: Record<string, unknown>): { month?: string; status?: "pending" } => ({
+    ...(typeof search["month"] === "string" ? { month: search["month"] } : {}),
+    ...(search["status"] === "pending" ? { status: "pending" } : {}),
+  }),
   head: () => ({
     meta: [
       { property: "og:type", content: "website" },
@@ -55,10 +59,12 @@ function ReportsPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const { isManager } = useAuth();
+  const search = Route.useSearch();
   const [open, setOpen] = useState(false);
   const [month, setMonth] = useState(monthKey());
   const [clientPipelineId, setClientPipelineId] = useState("");
-  const [filterMonth, setFilterMonth] = useState("all");
+  const [filterMonth, setFilterMonth] = useState(search.month ?? "all");
+  const [filterStatus, setFilterStatus] = useState(search.status ?? "all");
   const [page, setPage] = useState(0);
   const pageSize = 25;
 
@@ -125,7 +131,10 @@ function ReportsPage() {
 
   const createAll = useCreateMonthlyReports();
 
-  const visible = reports.filter((r) => filterMonth === "all" || r.month === filterMonth);
+  const visible = reports.filter((r) =>
+    (filterMonth === "all" || r.month === filterMonth) &&
+    (filterStatus !== "pending" || r.status === "submitted" || r.status === "review")
+  );
 
   return (
     <div className="space-y-6">
@@ -163,6 +172,15 @@ function ReportsPage() {
                     {m.label}
                   </SelectItem>
                 ))}
+              </SelectContent>
+            </Select>
+            <Select value={filterStatus} onValueChange={(v) => { setFilterStatus(v as "all" | "pending"); setPage(0); }}>
+              <SelectTrigger className="h-9 w-48">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All report statuses</SelectItem>
+                <SelectItem value="pending">Awaiting approval</SelectItem>
               </SelectContent>
             </Select>
             <Dialog open={open} onOpenChange={setOpen}>

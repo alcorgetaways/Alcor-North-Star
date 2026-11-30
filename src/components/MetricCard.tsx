@@ -93,16 +93,17 @@ export function MetricCard({
     };
   }, [id, target, has, reduced]);
 
-  const toneClass = { default: "text-foreground", gold: "text-gold", success: "text-success", danger: "text-destructive" }[tone];
+  const toneClass = { default: "text-primary", gold: "text-primary", success: "text-success", danger: "text-destructive" }[tone];
+  const edge = { default: "var(--hsm-gold)", gold: "var(--hsm-gold)", success: "var(--color-success)", danger: "var(--color-destructive)" }[tone];
   const up = delta?.pct != null && delta.pct > 0;
   const down = delta?.pct != null && delta.pct < 0;
   const good = delta?.invert ? down : up;
   const bad = delta?.invert ? up : down;
 
   return (
-    <div className={cn("card-surface flex flex-col p-5", className)}>
+    <div className={cn("card-surface tile-edge flex flex-col py-4 pl-5 pr-4", className)} style={{ ["--tile-edge" as string]: edge }}>
       <div className="flex items-start justify-between gap-2">
-        <p className="text-label-muted">{label}</p>
+        <p className="label-caps">{label}</p>
         {info ? (
           <TooltipProvider delayDuration={150}>
             <Tooltip>
@@ -116,9 +117,9 @@ export function MetricCard({
           </TooltipProvider>
         ) : null}
       </div>
-      <div className="mt-3 flex flex-wrap items-baseline gap-2">
+      <div className="mt-2 flex flex-wrap items-baseline gap-2">
         <p
-          className={cn("font-semibold tabular-nums leading-none", hero ? "font-display text-5xl" : "text-[1.75rem]", toneClass)}
+          className={cn("font-display font-medium tabular-nums leading-none", hero ? "text-5xl" : "text-[27px]", toneClass)}
           data-testid="metric-value"
         >
           {has ? format(shown === target ? target : Math.round(shown)) : <MissingValue reason={missing} />}
@@ -167,5 +168,5 @@ export function Sparkline({ values }: { values: Array<number | null> }) {
 }
 
 export function MetricGrid({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("grid grid-cols-2 gap-4 lg:grid-cols-4", className)}>{children}</div>;
+  return <div className={cn("grid grid-cols-2 gap-3 lg:grid-cols-4", className)}>{children}</div>;
 }

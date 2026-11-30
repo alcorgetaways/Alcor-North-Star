@@ -8,6 +8,8 @@ import {
   type SocialEntry,
 } from "@/lib/social";
 import { monthLabel } from "@/lib/kpi";
+import { int } from "@/lib/format";
+import { OwnerMonthlyTable } from "@/components/OwnerMonthlyTable";
 import { DataTable } from "@/components/DataTable";
 import { EmptyState } from "@/components/EmptyState";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -68,6 +70,7 @@ type Props = {
   limit?: number;
   /** show the approval status column (staff views) */
   showStatus?: boolean;
+  monthlyFollowers?: (row: SocialEntry) => number | null;
 };
 
 /**
@@ -79,6 +82,7 @@ export function SocialKpiSection({
   entries,
   limit = 12,
   showStatus = false,
+  monthlyFollowers,
 }: Props) {
   const platforms = SOCIAL_PLATFORMS.filter((p) => entries.some((e) => e.platform === p.value));
 
@@ -91,6 +95,28 @@ export function SocialKpiSection({
 
       {platforms.length === 0 ? (
         <EmptyState title="No social media numbers logged yet." />
+      ) : monthlyFollowers ? (
+        platforms.map(({ value, label }) => (
+          <div className="border-b border-border/70 last:border-0" key={value}>
+            <h3 className="bg-muted/30 px-5 py-3 text-card-title font-semibold">{label}</h3>
+            <OwnerMonthlyTable
+              rows={entries.filter((row) => row.platform === value).sort((a, b) => b.month.localeCompare(a.month))}
+              rowKey={(row) => row.id ?? row.month}
+              columns={[
+                { key: "month", header: "Month", render: (row) => monthLabel(row.month) },
+                ...SOCIAL_METRICS.map(({ key, label }) => ({
+                  key,
+                  header: key === "followers" ? "Total audience at month end" : key === "new_followers" ? "Net followers gained" : label,
+                  align: "right" as const,
+                  render: (row: SocialEntry) => {
+                    const value = key === "new_followers" ? monthlyFollowers(row) : row[key];
+                    return key === "new_followers" && value != null && value > 0 ? "+" + int(value) : int(value);
+                  },
+                })),
+              ]}
+            />
+          </div>
+        ))
       ) : (
         platforms.map((p) => {
           const rows = entries

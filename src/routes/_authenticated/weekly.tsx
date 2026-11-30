@@ -1,4 +1,6 @@
 import { MainKpis } from "@/components/MainKpis";
+import { PipelineDashboardArtwork } from "@/components/PipelineDashboardArtwork";
+import { PipelineRecurringChecklist } from "@/components/PipelineRecurringChecklist";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { parseRequiredMetrics, firstMetricError } from "@/lib/form-rules";
 import { MonthlyActivityPlans } from "@/components/MonthlyActivityPlans";
@@ -53,6 +55,7 @@ export const Route = createFileRoute("/_authenticated/weekly")({
 type Assignment = {
   id: string;
   client_id: string;
+  start_date: string | null;
   clients: { hotel_name: string; city: string | null } | null;
   pipelines: { name: string } | null;
 };
@@ -77,6 +80,8 @@ const CHANNELS = [
 
 function WeeklyKpis() {
   const { user, isManager } = useAuth();
+  // Founder decision 24 Nov 2026: IVA writes weekly ad numbers; only admin/management may edit.
+  const canEdit = isManager;
   const qc = useQueryClient();
   const [clientPipelineId, setClientPipelineId] = useState<string>("");
   const [week, setWeek] = useState<string>(weekStart());
@@ -90,7 +95,7 @@ function WeeklyKpis() {
     queryFn: async () => {
       const q = supabase
         .from("client_pipelines")
-        .select("id, client_id, clients(hotel_name, city), pipelines!inner(name, code)").not("client_id", "in", demoIn())
+        .select("id, client_id, start_date, clients(hotel_name, city), pipelines!inner(name, code)").not("client_id", "in", demoIn())
         .eq("pipelines.code", "performance_marketing");
       // QA-11: row-level access (can_view_pipeline: managers, pipeline members, assignments) decides the list.
       const { data, error } = await q;
@@ -108,17 +113,25 @@ function WeeklyKpis() {
   const selected = assignments.find((a) => a.id === clientPipelineId);
 
   const { data: allEntries = [] } = useQuery({
-    queryKey: ["weekly-entries", clientPipelineId],
+    queryKey: ["weekly-entries", clientPipelineId, channel],
     enabled: Boolean(clientPipelineId),
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("weekly_kpi_entries")
-        .select("id, week_start, channel, ad_spend, leads, campaigns_live, cost_per_lead, notes").not("client_id", "in", demoIn())
-        .eq("client_pipeline_id", clientPipelineId)
-        .order("week_start", { ascending: false })
-        .limit(52);
-      if (error) throw error;
-      return data as unknown as Entry[];
+      // Full history: page through every row (Data API caps each request at 1000).
+      const PAGE = 1000;
+      const out: Entry[] = [];
+      for (let from = 0; ; from += PAGE) {
+        const { data, error } = await supabase
+          .from("weekly_kpi_entries")
+          .select("id, week_start, channel, ad_spend, leads, campaigns_live, cost_per_lead, notes").not("client_id", "in", demoIn())
+          .eq("client_pipeline_id", clientPipelineId)
+          .eq("channel", channel)
+          .order("week_start", { ascending: false })
+          .range(from, from + PAGE - 1);
+        if (error) throw error;
+        out.push(...(data as unknown as Entry[]));
+        if (!data || data.length < PAGE) break;
+      }
+      return out;
     },
   });
 
@@ -140,6 +153,7 @@ function WeeklyKpis() {
 
   const save = useMutation({
     mutationFn: async () => {
+      if (!canEdit) throw new Error("View only");
       if (!selected) throw new Error("Select a hotel first");
       const parsed = parseRequiredMetrics(form as Record<string, unknown>, ["ad_spend", "leads", "campaigns_live"] as const);
       if (!parsed.ok) throw new Error(firstMetricError(parsed.errors, { ad_spend: "Ad spend", leads: "Leads", campaigns_live: "Campaigns live" }) ?? "Check the numbers");
@@ -177,6 +191,9 @@ function WeeklyKpis() {
         description="Log ad spend, leads, cost per lead and live campaigns each week for the hotels assigned to you. Saved numbers appear instantly on the management and client dashboards."
       />
 
+      <PipelineDashboardArtwork code="performance_marketing" />
+      <PipelineRecurringChecklist code="performance_marketing" />
+
       {assignments.length === 0 ? (
         <EmptyState
           title="No performance marketing hotels assigned yet"
@@ -208,7 +225,7 @@ function WeeklyKpis() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {weekOptions().map((w) => (
+                  {weekOptions(104, selected?.start_date).map((w) => (
                     <SelectItem key={w.value} value={w.value}>
                       {w.label}
                     </SelectItem>
@@ -227,6 +244,11 @@ function WeeklyKpis() {
               {CHANNELS.find((c) => c.value === channel)?.label} · {existing ? "Update" : "Add"} week
               of {weekLabel(week)}
             </h2>
+            {!canEdit && (
+              <p className="mt-2 text-sm text-muted-foreground">
+                View only — weekly ad numbers are filled automatically by IVA from Meta and Google. Contact Mohnish to correct a number.
+              </p>
+            )}
 
             <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <div className="space-y-1.5">
@@ -236,6 +258,7 @@ function WeeklyKpis() {
                   inputMode="decimal"
                   value={form.ad_spend}
                   onChange={(e) => setForm({ ...form, ad_spend: e.target.value })}
+                disabled={!canEdit}
                 />
               </div>
               <div className="space-y-1.5">
@@ -245,6 +268,7 @@ function WeeklyKpis() {
                   inputMode="numeric"
                   value={form.leads}
                   onChange={(e) => setForm({ ...form, leads: e.target.value })}
+                disabled={!canEdit}
                 />
               </div>
               <div className="space-y-1.5">
@@ -260,6 +284,7 @@ function WeeklyKpis() {
                   inputMode="numeric"
                   value={form.campaigns_live}
                   onChange={(e) => setForm({ ...form, campaigns_live: e.target.value })}
+                disabled={!canEdit}
                 />
               </div>
             </div>
@@ -270,11 +295,14 @@ function WeeklyKpis() {
                 rows={2}
                 value={form.notes}
                 onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                disabled={!canEdit}
               />
             </div>
-            <ConfirmButton className="mt-4" onConfirm={() => save.mutateAsync()} doneLabel="Saved" disabled={save.isPending}>
-              {save.isPending ? "Saving…" : existing ? "Update week" : "Save week"}
-            </ConfirmButton>
+            {canEdit && (
+              <ConfirmButton className="mt-4" onConfirm={() => save.mutateAsync()} doneLabel="Saved" disabled={save.isPending}>
+                {save.isPending ? "Saving…" : existing ? "Update week" : "Save week"}
+              </ConfirmButton>
+            )}
           </section>
 
           <MetricGrid>
@@ -296,6 +324,7 @@ function WeeklyKpis() {
             <DataTable<Entry>
               rows={entries}
               rowKey={(e) => e.id}
+              onRowClick={(e) => setWeek(e.week_start)}
               emptyMessage="No weekly data logged yet."
               columns={[
                 { key: "week", header: "Week", render: (e) => weekLabel(e.week_start) },

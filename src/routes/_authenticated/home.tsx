@@ -1,13 +1,11 @@
 import { MonthlyActivityPlans } from "@/components/MonthlyActivityPlans";
 import { downloadCombinedReportPdf } from "@/lib/report-pdf";
-import type { CombinedReport } from "@/lib/combined-report";
+import { addApprovedInfluencerReport, type CombinedReport } from "@/lib/combined-report";
 import { BlockedTasks } from "@/components/BlockedTasks";
-import { WhoPays } from "@/components/WhoPays";
-import { InfluencerPrograms } from "@/components/InfluencerPrograms";
 import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, CheckCircle2, Clock3, Download, FileText, Loader2, LockKeyhole, Rocket, UserRound } from "lucide-react";
+import { ArrowRight, Bell, Building2, CheckCircle2, Clock3, Download, FileText, Loader2, LockKeyhole, Rocket, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -17,55 +15,9 @@ import { Button } from "@/components/ui/button";
 import { useMyHotel } from "@/lib/my-hotel";
 import { BAND_LABEL, useHotelScorecard } from "@/lib/scorecard";
 import { monthKey, monthLabel, previousMonthKey } from "@/lib/kpi";
-import { INVOICE_TYPE_LABEL, type InvoiceStatus } from "@/lib/invoices";
-import { StatusBadge } from "@/components/finance/Invoices";
-import { MetricCard } from "@/components/MetricCard";
-import { ProgressRing } from "@/components/ProgressRing";
-import { SegmentedPill } from "@/components/SegmentedPill";
-import { AlertStack } from "@/components/AlertStack";
 import { CardSkeleton, QueryError } from "@/components/Skeletons";
 import { EmptyState } from "@/components/EmptyState";
 import { Badge } from "@/components/ui/badge";
-
-type OwnerInvoice = {
-  id: string; hotel_name: string; invoice_no: string; invoice_type: keyof typeof INVOICE_TYPE_LABEL; amount_inr: number;
-  raised_on: string; due_on: string; status: InvoiceStatus; paid_amount_inr: number; late_interest_pct: number | null;
-};
-
-/** Only this hotel's invoices, via my_invoices() — internal notes are never returned. Hidden when there are none. */
-function OwnerInvoices() {
-  const { data = [] } = useQuery({
-    queryKey: ["my-invoices"],
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc("my_invoices");
-      if (error) throw error;
-      return data as unknown as OwnerInvoice[];
-    },
-  });
-  if (!data.length) return null;
-  const multi = new Set(data.map((i) => i.hotel_name)).size > 1;
-  const d = (x: string) => new Date(`${x}T00:00:00Z`).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
-  return (
-    <section>
-      <h2 className="mb-3 text-section-title font-semibold">Invoices</h2>
-      <ul className="divide-y divide-border/60 card-surface">
-        {data.map((i) => (
-          <li key={i.id} className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm">
-            <span className="font-medium">{i.invoice_no}</span>
-            <span className="text-muted-foreground">{INVOICE_TYPE_LABEL[i.invoice_type]}{multi ? ` · ${i.hotel_name}` : ""}</span>
-            <span className="text-muted-foreground">Due {d(i.due_on)}</span>
-            <span className="ml-auto tabular-nums">₹{Number(i.amount_inr).toLocaleString("en-IN")}</span>
-            {i.status === "part_paid" ? <span className="text-xs text-muted-foreground">paid ₹{Number(i.paid_amount_inr).toLocaleString("en-IN")}</span> : null}
-            <StatusBadge s={i.status} />
-          </li>
-        ))}
-      </ul>
-      {data.some((i) => i.status === "overdue" && i.late_interest_pct) ? (
-        <p className="mt-2 text-xs text-muted-foreground">Overdue invoices carry late interest as per your agreement.</p>
-      ) : null}
-    </section>
-  );
-}
 
 export const Route = createFileRoute("/_authenticated/home")({
   head: () => ({
@@ -102,18 +54,7 @@ function OwnerHome() {
   const { data: scorecard } = useHotelScorecard(clientId, lastMonth);
   const [pdfBusy, setPdfBusy] = useState<string | null>(null);
 
-  const { data: contact } = useQuery({
-    queryKey: ["my-alcor-contact"],
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc("get_my_alcor_contact");
-      if (error) throw error;
-      return (data ?? [])[0] ?? null;
-    },
-  });
-  const { data: team } = useQuery({ queryKey: ["my-alcor-team"], queryFn: async () => { const {data,error}=await supabase.rpc("my_alcor_team"); if(error)throw error; return data as unknown as {account_manager:string|null;heads:Array<{pipeline:string;name:string|null}>}; } });
-  const { data: documents = [] } = useQuery({ queryKey: ["my-documents"], queryFn: async () => {const {data,error}=await supabase.rpc("my_documents");if(error)throw error;return data as unknown as Array<{id:string;type:string;file_path:string;status:string}>;} });
-
-  const [tab, setTab] = useState("overview");
+  const { data: team, isLoading: teamLoading } = useQuery({ queryKey: ["my-alcor-team"], queryFn: async () => { const {data,error}=await supabase.rpc("my_alcor_team"); if(error)throw error; return data as unknown as {account_manager:string|null;heads:Array<{pipeline:string;name:string|null}>}; } });
   const { data: prevScore } = useHotelScorecard(clientId, previousMonthKey(lastMonth));
   const { data: notifications = [] } = useQuery({
     queryKey: ["notifications"],
@@ -135,6 +76,7 @@ function OwnerHome() {
   const { data: pipelineStatuses = [] } = useQuery({
     queryKey: ["my-pipeline-status", clientId],
     enabled: !!clientId,
+    refetchInterval: 30_000,
     queryFn: async () => {
       const { data, error } = await supabase.rpc("my_pipeline_status");
       if (error) throw error;
@@ -178,7 +120,9 @@ function OwnerHome() {
     try {
       const { data, error } = await supabase.rpc("combined_monthly_report", { _client: clientId, _month: m });
       if (error) throw error;
-      downloadCombinedReportPdf(data as unknown as CombinedReport);
+      const report = data as unknown as CombinedReport;
+      downloadCombinedReportPdf(pipelineStatuses.some((item) => item.code === "influencer" && item.active)
+        ? await addApprovedInfluencerReport(report) : report);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not create the PDF");
     } finally {
@@ -194,109 +138,133 @@ function OwnerHome() {
   const waiting = launch?.waiting_on_you?.length ?? 0;
   const showLaunch = !!launch && !["live", "closed"].includes(launch.status);
   const score = scorecard?.overall;
+  const firstName = profile?.full_name?.trim().split(/\s+/)[0] || "there";
+  const includedPipelines = pipelineStatuses.filter((p) => p.active);
+  const otherPipelines = pipelineStatuses.filter((p) => !p.active);
+  const unreadNotifications = notifications.filter((n) => !n.read_at).length;
+  const launchLabel = launch?.status === "live" ? "Live" : launch?.status === "on_hold" ? "On hold" : launch?.status ? launch.status.replaceAll("_", " ").replace(/^\w/, (c) => c.toUpperCase()) : "Not started";
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title={hotel?.hotel_name ?? "Your hotel"}
-        description={launch?.plan ? `Plan: ${launch.plan}` : undefined}
-        tabs={<SegmentedPill ariaLabel="Home sections" items={[{ value: "overview", label: "Overview" }, { value: "account", label: "Account" }]} value={tab} onChange={setTab} />}
-      />
-      <div className="pt-2" />
-      {tab === "overview" ? (
-        <>
-          <BlockedTasks owner />
-          <QueryError error={launchError} what="your launch" />
-          <div className="grid gap-4 lg:grid-cols-3">
-            {launchLoading ? (
-              <CardSkeleton className="h-52" />
-            ) : showLaunch ? (
-              <Link to="/my-launch" className="card-surface group flex items-center gap-5 p-5 transition-colors hover:border-gold/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
-                <ProgressRing size="large" value={launch?.progress_pct ?? null} caption={launch?.week ? `Week ${launch.week} of ${launch.total_weeks}` : "Launch progress"} label="of launch steps done" />
-                <div className="min-w-0 space-y-1">
-                  <p className="flex items-center gap-1.5 text-label-muted"><Rocket className="h-3.5 w-3.5 text-gold" /> My Launch</p>
-                  <p className="text-section-title font-semibold">Waiting on you: {waiting}</p>
-                  <p className="text-label text-muted-foreground">{waiting ? "Open to approve" : "Nothing needed now"}</p>
-                </div>
-              </Link>
-            ) : null}
-            <Link to="/my-growth" className="block rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
-              <MetricCard
-                id={`home-score-${clientId}-${lastMonth}`}
-                className="h-full transition-colors hover:border-gold/50"
-                label="My Growth score"
-                value={score == null ? null : Math.round(score)}
-                format={(n) => `${n}%`}
-                missing="not_approved"
-                tone="gold"
-                delta={score != null && prevScore?.overall != null ? { pct: Math.round(score) - Math.round(prevScore.overall), vs: monthLabel(previousMonthKey(lastMonth)), suffix: " pts" } : undefined}
-                footer={scorecard && score != null ? `${BAND_LABEL[scorecard.band]} · ${monthLabel(lastMonth)}` : `${monthLabel(lastMonth)} appears once approved`}
-              />
-            </Link>
-            <AlertStack
-              title="Notifications"
-              allTo="/notifications"
-              items={notifications.map((n) => ({ id: n.id, title: n.title, body: n.body, to: n.link, at: n.created_at, unread: !n.read_at }))}
-            />
-          </div>
-
-          <section className="card-surface overflow-hidden">
-            <div className="border-b border-border/70 px-5 py-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h2 className="text-section-title font-semibold">Your service roadmaps</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">All nine client-facing pipelines are listed. Included services are available; the others stay locked until added to your plan.</p>
-                </div>
-                <Badge variant="outline" className="border-gold/40">P0 first · pipelines follow</Badge>
+    <div className="client-home-theme space-y-6">
+      <h1 className="sr-only">Home</h1>
+          <section className="relative isolate min-h-[210px] overflow-hidden rounded-2xl border border-gold/30 bg-[#0b1b33] text-white shadow-sm sm:min-h-[230px]">
+            <img src="/images/alcor-resort-dashboard-hero.webp" alt="" aria-hidden="true" loading="eager" fetchPriority="high" decoding="async" className="absolute inset-0 -z-20 h-full w-full object-cover" />
+            <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#08172b]/95 via-[#0b1b33]/75 to-[#0b1b33]/10" />
+            <div className="flex min-h-[210px] flex-col justify-center gap-3 p-5 sm:min-h-[230px] sm:gap-4 sm:p-7">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="outline" className="border-gold/50 bg-black/15 text-gold">{launch?.plan || "Alcor client"}</Badge>
+                <Badge variant="outline" className="border-white/30 bg-black/15 text-white"><span className="mr-1.5 inline-block h-2 w-2 rounded-full bg-emerald-400" />{launchLabel}</Badge>
               </div>
-            </div>
-            <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3">
-              <div className="rounded-lg border border-gold/40 bg-gold/5 p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="font-medium">P0 · Core onboarding</p>
-                  <Badge variant="outline">First 15 days</Badge>
+              <div className="max-w-2xl">
+                <p className="text-sm font-medium tracking-wide text-white/80">Welcome back, {firstName}</p>
+                <h2 className="mt-1 font-display text-2xl font-semibold leading-tight sm:text-3xl">{hotel?.hotel_name ?? "Your hotel"}</h2>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Button asChild size="sm" variant="key"><Link to="/my-launch">View My Launch <ArrowRight className="ml-2 h-4 w-4" /></Link></Button>
+                  <Button asChild size="sm" variant="outline" className="border-white/35 bg-black/10 text-white hover:bg-white/10 hover:text-white"><Link to="/my-growth">View MY GROWTH</Link></Button>
                 </div>
-                <p className="mt-2 text-sm text-muted-foreground">Property details, access, plan inputs and baseline setup.</p>
-                {launch ? <p className="mt-3 text-xs text-muted-foreground">{launch.progress_pct == null ? "Progress is being prepared" : `${Math.round(launch.progress_pct)}% of onboarding steps complete`}</p> : null}
               </div>
-              {pipelineStatuses.map((p) => (
-                <div key={p.code} className={`rounded-lg border p-4 ${p.active ? "border-border/70" : "border-border/50 bg-muted/30"}`}>
-                  <div className="flex items-center justify-between gap-2">
-                    <p className={`font-medium ${!p.active && "text-muted-foreground"}`}>{p.name}</p>
-                    {p.active ? <Badge variant="outline">In your plan</Badge> : (
-                      <Badge variant={p.pending ? "secondary" : "outline"} className="gap-1">
-                        <LockKeyhole className="h-3 w-3" />
-                        {p.pending ? "Activation requested" : "Not in plan"}
-                      </Badge>
-                    )}
-                  </div>
-                  {p.active ? (
-                    <div className="mt-3 flex flex-wrap gap-1.5" aria-label={`${p.name} roadmap stages`}>
-                      {ROADMAP_STEPS.map((step, i) => (
-                        <span key={step} className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-                          {i > 0 ? <span aria-hidden="true">›</span> : null}{step}
-                        </span>
-                      ))}
-                    </div>
-                  ) : <p className="mt-3 text-sm text-muted-foreground">This pipeline isn’t accessible on the current plan.</p>}
-                </div>
-              ))}
-              {!pipelineStatuses.length ? (
-                <p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground sm:col-span-2 xl:col-span-3">
-                  Your pipeline list is loading or is not available for this account yet.
-                </p>
-              ) : null}
             </div>
           </section>
 
-          <div className="flex items-center gap-3 card-surface p-5 text-sm">
-            <UserRound className="h-5 w-5 text-gold" />
-            <div>
-              <p className="font-medium">My team at Alcor</p>
-              <p className="text-muted-foreground">Account Manager · {team?.account_manager ?? "Not assigned"}</p>
-              {team?.heads.map((head)=><p key={head.pipeline} className="text-muted-foreground">{head.pipeline} · {head.name ?? "Not assigned"}</p>)}
+          <BlockedTasks owner />
+          <QueryError error={launchError} what="your launch" />
+
+          <section aria-label="Hotel overview" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <Link to="/my-growth" className="card-surface group flex min-h-36 flex-col justify-between p-4 transition-colors hover:border-gold/50">
+              <p className="text-sm text-muted-foreground">Growth report</p>
+              <div><p className="text-xl font-semibold text-gold">{score == null ? "Awaiting report" : `${Math.round(score)}%`}</p><p className="mt-1 text-xs text-muted-foreground">{scorecard && score != null ? `${BAND_LABEL[scorecard.band]} · ${monthLabel(lastMonth)}` : `${monthLabel(lastMonth)} appears once approved`}</p></div>
+            </Link>
+            <Link to="/my-launch" className="card-surface group flex min-h-36 flex-col justify-between p-4 transition-colors hover:border-gold/50">
+              <p className="flex items-center gap-2 text-sm text-muted-foreground"><Rocket className="h-4 w-4 text-gold" />Launch progress</p>
+              <div><p className="text-xl font-semibold">{launchLoading ? "Loading…" : launch?.progress_pct == null ? launchLabel : `${Math.round(launch.progress_pct)}% complete`}</p><p className="mt-1 text-xs text-muted-foreground">{waiting ? `${waiting} item${waiting === 1 ? "" : "s"} waiting on you` : launch?.week ? `Week ${launch.week} of ${launch.total_weeks}` : "View your onboarding"}</p></div>
+            </Link>
+            <div className="card-surface flex min-h-36 flex-col justify-between p-4">
+              <p className="flex items-center gap-2 text-sm text-muted-foreground"><Building2 className="h-4 w-4 text-gold" />Services in your plan</p>
+              <div><p className="text-xl font-semibold">{includedPipelines.length}</p><p className="mt-1 text-xs text-muted-foreground">{launch?.plan || "Included service roadmaps"}</p></div>
             </div>
-          </div>
+            <Link to="/notifications" className="card-surface group flex min-h-36 flex-col justify-between p-4 transition-colors hover:border-gold/50">
+              <p className="flex items-center justify-between gap-2 text-sm text-muted-foreground"><span className="flex items-center gap-2"><Bell className="h-4 w-4 text-gold" />Notifications</span><ArrowRight className="h-4 w-4" /></p>
+              <div><p className="text-xl font-semibold">{unreadNotifications ? `${unreadNotifications} unread` : "All caught up"}</p><p className="mt-1 text-xs text-muted-foreground">{notifications.length ? `${notifications.length} recent updates` : "Updates from your Alcor team"}</p></div>
+            </Link>
+          </section>
+
+          <section className="card-surface overflow-hidden">
+            <div className="border-b border-border/70 px-5 py-4 sm:px-6">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div><h2 className="font-display text-2xl font-semibold sm:text-3xl">Your service journey</h2><p className="mt-1 text-sm text-muted-foreground">Your hotel’s active services, in one place.</p></div>
+                <Badge variant="outline" className="border-gold/40">{includedPipelines.length} included</Badge>
+              </div>
+            </div>
+            <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3">
+              <Link to="/my-launch" className="rounded-xl border border-gold/40 bg-gold/5 p-4 transition-colors hover:bg-gold/10">
+                <div className="flex items-center justify-between gap-2"><p className="font-medium">Core onboarding</p><Badge variant="outline">First 15 days</Badge></div>
+                <p className="mt-2 text-sm text-muted-foreground">Property details, access, plan inputs and baseline setup.</p>
+                <p className="mt-3 text-xs font-medium text-gold">{launch?.progress_pct == null ? "Open launch roadmap" : `${Math.round(launch.progress_pct)}% complete`} <ArrowRight className="ml-1 inline h-3.5 w-3.5" /></p>
+              </Link>
+              {includedPipelines.map((p) => (
+                <div key={p.code} className="rounded-xl border border-border/70 bg-card p-4">
+                  <div className="flex items-center justify-between gap-2"><p className="font-medium">{p.name}</p><CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" /></div>
+                  <div className="mt-3 flex flex-wrap gap-x-1.5 gap-y-1" aria-label={`${p.name} roadmap stages`}>
+                    {ROADMAP_STEPS.map((step, i) => <span key={step} className="text-[11px] text-muted-foreground">{i > 0 ? "› " : ""}{step}</span>)}
+                  </div>
+                </div>
+              ))}
+              {!includedPipelines.length && !pipelineStatuses.length ? <p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">Your service roadmaps will appear here once your plan is connected.</p> : null}
+            </div>
+            {otherPipelines.length ? <details className="border-t border-border/70 px-5 py-4 sm:px-6"><summary className="cursor-pointer text-sm font-medium">Explore other services ({otherPipelines.length})</summary><div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{otherPipelines.map((p) => <div key={p.code} className="flex items-center justify-between gap-3 rounded-lg border border-border/60 bg-muted/20 px-3 py-2.5"><span className="text-sm text-muted-foreground">{p.name}</span><Badge variant={p.pending ? "secondary" : "outline"} className="shrink-0 gap-1"><LockKeyhole className="h-3 w-3" />{p.pending ? "Request pending" : "Not in plan"}</Badge></div>)}</div></details> : null}
+          </section>
+
+          <section aria-labelledby="alcor-team-heading" className="relative isolate overflow-hidden rounded-2xl border border-[#d5b35c]/30 bg-[#10263c] p-4 text-white shadow-[0_16px_48px_rgba(11,27,43,0.16)] sm:p-5" style={{ background: "linear-gradient(135deg, #0b1b2b 0%, #10263c 54%, #19344a 100%)" }}>
+            <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-24 -z-10 h-64 w-64 rounded-full bg-[#d5a943]/15 blur-3xl" />
+            <div aria-hidden="true" className="pointer-events-none absolute -bottom-28 left-1/3 -z-10 h-52 w-52 rounded-full bg-sky-300/10 blur-3xl" />
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-[#d5b35c]/35 bg-white/5 px-2.5 py-1 text-[11px] font-medium uppercase tracking-[0.16em] text-[#f0cc72]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.8)]" /> Your support network
+                </div>
+                <h2 id="alcor-team-heading" className="font-display text-xl font-semibold tracking-tight sm:text-2xl">Your team at Alcor</h2>
+                <p className="mt-1 text-sm text-white/65">The people supporting your hotel’s growth.</p>
+              </div>
+              <div className="rounded-xl border border-white/10 bg-black/10 px-2.5 py-1.5 text-right">
+                <p className="text-base font-semibold tabular-nums text-white">{teamLoading ? "—" : (team?.heads.length ?? 0) + (team?.account_manager ? 1 : 0)}</p>
+                <p className="text-[11px] text-white/55">Alcor contacts</p>
+              </div>
+            </div>
+
+            <div className="mt-4 grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
+              <div className="group relative overflow-hidden rounded-xl border border-[#d5b35c]/35 bg-white/[0.05] p-3" style={{ background: "linear-gradient(135deg, rgba(213,179,92,0.18), rgba(255,255,255,0.05))" }}>
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#e4c878]/40 bg-[#d5b35c]/15 text-[#f0cc72] shadow-[0_0_24px_rgba(213,179,92,0.12)]">
+                    <UserRound className="h-[18px] w-[18px]" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-medium uppercase tracking-[0.12em] text-[#f0cc72]">Account manager</p>
+                    <p className="mt-0.5 truncate text-sm font-semibold text-white">{teamLoading ? "Loading…" : team?.account_manager ?? "Not assigned"}</p>
+                  </div>
+                </div>
+              </div>
+
+              {teamLoading ? (
+                <div className="flex min-h-16 items-center rounded-xl border border-white/10 bg-white/[0.04] px-3 text-sm text-white/55">Loading your pipeline contacts…</div>
+              ) : team?.heads.length ? team.heads.map((head) => (
+                <article key={head.pipeline} className="rounded-xl border border-white/10 bg-white/[0.045] p-3 transition-colors hover:border-[#d5b35c]/35 hover:bg-white/[0.07]">
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-[#071522]/45 text-[#e5c36c]">
+                      <UserRound className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-medium uppercase tracking-[0.1em] text-white/55">{head.pipeline}</p>
+                      <p className="mt-0.5 truncate text-sm font-semibold text-white">{head.name ?? "Not assigned"}</p>
+                    </div>
+                  </div>
+                </article>
+              )) : (
+                <div className="flex min-h-16 items-center rounded-xl border border-dashed border-white/15 bg-white/[0.025] px-3 text-sm text-white/55 sm:col-span-1 xl:col-span-2">
+                  Your pipeline contacts will appear here when your plan is connected.
+                </div>
+              )}
+            </div>
+          </section>
 
           {properties.length ? (
             <div className="card-surface p-5 text-sm">
@@ -335,18 +303,6 @@ function OwnerHome() {
             <h2 className="mb-3 text-section-title font-semibold">Questions for Alcor</h2>
             <OwnerQuestionsPanel clientId={clientId} />
           </section>
-        </>
-      ) : (
-        <>
-          <section className="card-surface space-y-1 p-5">
-            <h2 className="mb-2 text-section-title font-semibold">My documents</h2>
-            {documents.length ? documents.map((doc)=><div key={doc.id} className="flex items-center justify-between border-b border-border/60 py-2 last:border-0"><span className="text-sm">{doc.type}</span><Button variant="outline" size="sm" onClick={async()=>{const {data,error}=await supabase.storage.from("client-files").createSignedUrl(doc.file_path,60);if(error)toast.error(error.message);else if(data)window.open(data.signedUrl,"_blank","noopener,noreferrer");}}><Download className="mr-2 h-4 w-4"/>Download</Button></div>) : <p className="text-sm text-muted-foreground">No agreement files available yet.</p>}
-          </section>
-          <OwnerInvoices />
-          <WhoPays clientId={clientId} />
-          <InfluencerPrograms clientId={clientId} />
-        </>
-      )}
     </div>
   );
 }
@@ -361,7 +317,7 @@ function ClientDashboardPreview() {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="client-home-theme space-y-6">
       <PageHeader title="Your hotel dashboard" description="Launch progress, your service roadmaps and approved growth reports." />
 
       <section className="relative overflow-hidden rounded-2xl border border-gold/30 bg-gradient-to-br from-[#102747] via-[#0b1b33] to-[#0b172b] p-6 text-white shadow-sm sm:p-8">

@@ -6,6 +6,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, CheckCheck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { linkTarget } from "@/lib/links";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
 import { Button } from "@/components/ui/button";
@@ -115,7 +116,7 @@ function NotificationsPage() {
                   await supabase.from("notifications").update({ read_at: new Date().toISOString() }).eq("id", n.id);
                   qc.invalidateQueries({ queryKey: ["notifications"] });
                 }
-                if (n.link) navigate({ to: n.link });
+                if (n.link) navigate(linkTarget(n.link) as never);
               }}
               className={cn(
                 "block w-full rounded-lg border border-border/70 bg-card px-4 py-3 text-left",

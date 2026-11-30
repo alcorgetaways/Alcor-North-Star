@@ -1,3 +1,37 @@
+## Selected-range Ads KPI cards (28 Nov)
+- [x] Show Google/Meta cards from the same selected reporting weeks as the summary; multi-month, single-month, channel and empty selections tested (16 targeted tests). Signed-in Yadus verified at 860px and 390px: Google range cards agree with summary at ₹8,20,165 / 2,983 leads; Meta ₹45,677 / 624. No runtime errors; preview build OK.
+- [ ] Existing date picker at 860×679: Apply sits outside viewport; keyboard confirmation works. Picker layout unchanged in this card-only correction.
+- Impact: OwnerAdsGrowth and GrowthDashboard display props/tests only; live get_my_kpis checked. No changes to access.ts, RLS, triggers, RPCs, stored weekly rows, scoring, reports/PDF, generated types, SQL suites or reminders. Preserve current complete-week date filtering; do not claim daily provider equivalence.
+
+## Owner GBP / Social monthly corrections (28 Nov)
+- [x] Read approved per-profile source history in My Growth; keep raw data and Ads/scoring unchanged.
+- [x] Add selected-month cards, chronological monthly charts and paged history using shared source maths; preserve team-entered GBP delivery and private report links.
+- [x] Distinguish Website Audit & CRO from recurring SEO for owner visibility; preserve paid SEO subscriptions/add-ons, audit services and historical pipelines.
+- [x] Real Yadus owner verified at 759px/390px/1280px; 32 targeted tests and Q86 pass, Q67 49/49 after correcting its two-source comparison; preview build OK.
+- [ ] Existing source gaps: Q68 6/7, seven unapproved Localo rows lack Search/Maps splits (Cabana Aug–Oct, Alcor/Medicare two properties/Spring Hill Oct). Requires verified provider re-fetch; no split inferred from total views.
+- [ ] Existing unrelated launch-phases board-first unit test fails; left unchanged because onboarding is out of scope (full suite 262 passed).
+- Impact: My Growth and new owner source view/read RPC/tests/types; access.ts, existing RLS, triggers, notifications, reports/PDFs, onboarding and scoring remain unchanged. Subscription changes require confirmed hotel-specific contract evidence, not blanket plan edits.
+
+## Monthly Influencer Marketing dashboard (28 Nov)
+- [x] Add scoped structured report storage, manual save/submit, Management approval and private PDF attachments.
+- [x] Add Nisha’s report editor to the existing influencer workspace; fixed owner dashboard and month history.
+- [x] Seed Yadus’s 26 November snapshot without changing its contract or inventing monthly metrics; original PDF attached, snapshot submitted.
+- [x] Five unit rules and rollback-only Q85 SQL access suite pass (including Nisha’s assigned access, owner isolation, approval immutability, month submission timing and PDF upload restrictions); temporary runner retired and test role/staging removed.
+- [x] Staff save/upload/submit/preview verified in authorized temporary test session; exact totals read back, 759px preview has no overflow. Real Yadus owner session verified approval-gated pending state, no runtime errors.
+- [ ] Yadus client-visible report: awaiting an actual Management/Admin approval of its submitted snapshot; no fabricated approver. Nisha-specific browser session unavailable (workspace admin permission required); her scoped database permissions passed.
+- Impact: InfluencerPrograms (My Tasks/client details/My Account), My Growth influencer tab, new report payload/calculations and RPC/RLS/storage policies/generated types/SQL suites. Existing access.ts/sidebar, contracts, tasks/gates, notification/email jobs, scoring and combined-report calculations remain unchanged; new dated collaboration snapshots are not scored KPI entries.
+
+## Approved email / WhatsApp growth update (28 Nov)
+- [x] Remove visible baseline forms; preserve stored baselines and scoring.
+- [x] Complete paginated source reads with verified hotel mappings and before/after history; fail closed on provider limits.
+- [x] Show Main KPIs, Growth before Alcor and Growth after Alcor for Email/WhatsApp; approved owner data only.
+- [x] Fetch confirmed Yadus Mailchimp history: 21 complete months, Feb 2025–Oct 2026, including proven no-send months; October 21,411 emails verified in signed-in staff UI.
+- [x] Communication/source tests pass; Q84 owner access tests PASS with fixtures rolled back and runner retired; automatic build OK.
+- [ ] Client visibility — requires assigned-head review and Management/Admin approval of fetched Mailchimp months; no automatic approval.
+- [ ] WhatsApp history — provider caps feed at 10,000 messages and ignores date filters; complete export requested. Administrator-confirmed hotel mapping also needed.
+- [ ] Real owner UI verification — specific-owner session refused (workspace admin/owner privilege required). Existing unchanged launch-phases board-first test fails; full suite otherwise 249 passes before final added test. Existing page lint/390px overflow also predates these changes; new modules lint clean.
+- Impact: pipeline-kpis, social baseline form, my-growth, source adapter/history runner, fetched review/read panels and new owner-only my_communication_growth RPC/generated signature. Access.ts, existing RLS/triggers/get_my_kpis, digests, onboarding, scoring and combined reports/PDF remain unchanged. Never invent leads from opens/clicks or auto-approve fetched records.
+
 ## Final pre-publish staff QA (26 Oct)
 - [ ] Other 10 staff preview sessions — blocked: specific-user session approval unavailable; eight require first-login password change; never bypass
 - [x] Mohnish: 40 sidebar pages render, no console/4xx/5xx, zero writes; 21/21 active-launch hotels; GBP/Social single-property search + URL persistence + trend verified; admin has no forbidden staff URLs

@@ -23,22 +23,29 @@ export function KpiCard({
   tone?: "default" | "gold" | "success" | "warning" | "danger";
   compact?: boolean;
 }) {
+  const edge = {
+    default: "var(--hsm-gold)",
+    gold: "var(--hsm-gold)",
+    success: "var(--color-success)",
+    warning: "var(--hsm-gold-soft)",
+    danger: "var(--color-destructive)",
+  }[tone];
   const toneClass = {
-    default: "text-foreground",
-    gold: "text-gold",
+    default: "text-primary",
+    gold: "text-primary",
     success: "text-success",
     warning: "text-warning",
     danger: "text-destructive",
   }[tone];
 
   return (
-    <div className={cn("card-surface", compact ? "p-4" : "p-5")}>
+    <div className={cn("card-surface tile-edge", compact ? "py-3 pl-5 pr-4" : "py-4 pl-5 pr-4")} style={{ ["--tile-edge" as string]: edge }}>
       <div className="flex items-start justify-between gap-3">
-        <p className={cn("text-label-muted", compact && "text-xs")}>{label}</p>
+        <p className="label-caps">{label}</p>
         {Icon ? <Icon className={cn("h-4 w-4 shrink-0 opacity-60", toneClass)} strokeWidth={1.75} /> : null}
       </div>
       <div className={cn("flex items-baseline gap-2", compact ? "mt-2" : "mt-3")}>
-        <p className={cn("font-semibold tabular-nums leading-tight break-words", compact ? "text-xl" : "text-[1.75rem]", toneClass)}>{value}</p>
+        <p className={cn("font-display font-medium tabular-nums leading-tight break-words", compact ? "text-[22px]" : "text-[27px]", toneClass)}>{value}</p>
         {delta ? (
           <span
             className={cn(

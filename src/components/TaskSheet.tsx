@@ -1,8 +1,9 @@
 import { taskBlockerFields, taskDateError } from "@/lib/form-rules";
+import { canOverrideGateLock, gateLockMessage } from "@/lib/task-locks";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Loader2 } from "lucide-react";
+import { ExternalLink, FileText, Loader2, X } from "lucide-react";
 import { FormSection } from "@/components/FormSection";
 import { StatusBadge } from "@/components/StatusBadge";
 import { escalationLabel } from "@/components/BlockedTasks";
@@ -16,6 +17,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { TASK_STATUSES, TASK_STATUS_LABEL, fmtDate, fmtDateTime, isOverdue } from "@/lib/launch";
+import { openEvidenceUrl } from "@/lib/evidence";
 
 export type BoardTask = {
   id: string;
@@ -44,6 +46,17 @@ export type BoardTask = {
 
 type Staff = { id: string; full_name: string };
 
+function evidenceDisplayName(path: string, index: number) {
+  const storedName = path.split("/").pop() ?? path;
+  const withOriginalName = storedName.match(/^[0-9a-f-]{36}[-_](.+)$/i);
+  if (withOriginalName?.[1]) return withOriginalName[1];
+  if (/^[0-9a-f-]{36}\.(pdf|png|jpg|jpeg)$/i.test(storedName)) {
+    const type = storedName.split(".").pop()?.toUpperCase() ?? "FILE";
+    return `Earlier upload ${index + 1} · ${type}`;
+  }
+  return storedName;
+}
+
 export function TaskSheet({
   task,
   staff,
@@ -58,7 +71,18 @@ export function TaskSheet({
   invalidateKeys: unknown[][];
 }) {
   const qc = useQueryClient();
-  const { isManager } = useAuth();
+  const { isManager, roles } = useAuth();
+  const isFinanceCalendarTask = task?.module_code === "FIN" && task.code === "FIN.ONB.05" && roles.includes("finance");
+  const contractDates = useQuery({
+    queryKey: ["finance-onboarding-contract-dates", task?.launch_id],
+    enabled: Boolean(task && isFinanceCalendarTask),
+    queryFn: async () => {
+      if (!task) return { contract_start: null, contract_end: null };
+      const { data, error } = await supabase.from("client_launches").select("contract_start, contract_end").eq("id", task.launch_id).single();
+      if (error) throw error;
+      return data;
+    },
+  });
   const [overrideReason, setOverrideReason] = useState("");
   const lock = useQuery({ queryKey: ["task-lock", task?.id], enabled: Boolean(task), queryFn: async () => {
     if (!task) return false;
@@ -75,14 +99,18 @@ export function TaskSheet({
     for (const k of invalidateKeys) qc.invalidateQueries({ queryKey: k });
     toast.success("Task override recorded");
   }
-  const [form, setForm] = useState({ status: "", evidence_url: "", notes: "", assignee_id: "", backup_id: "", due_date: "", blocker_reason: "", blocker_impact: "" });
+  const [form, setForm] = useState({ status: "", evidence_url: "", evidence_files: [] as string[], contract_start: "", contract_end: "", notes: "", assignee_id: "", backup_id: "", due_date: "", blocker_reason: "", blocker_impact: "" });
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!task) return;
+    const evidenceEntries = (task.evidence_url ?? "").split("\n").map((entry) => entry.trim()).filter(Boolean);
     setForm({
       status: task.status,
-      evidence_url: task.evidence_url ?? "",
+      evidence_url: evidenceEntries.filter((entry) => !entry.includes("/task-evidence/")).join("\n"),
+      evidence_files: evidenceEntries.filter((entry) => entry.includes("/task-evidence/")),
+      contract_start: "",
+      contract_end: "",
       notes: task.notes ?? "",
       assignee_id: task.assignee_id ?? "",
       backup_id: task.backup_id ?? "",
@@ -91,6 +119,11 @@ export function TaskSheet({
       blocker_impact: task.blocker_impact ?? "",
     });
   }, [task]);
+
+  useEffect(() => {
+    if (!contractDates.data) return;
+    setForm((prev) => ({ ...prev, contract_start: contractDates.data.contract_start ?? "", contract_end: contractDates.data.contract_end ?? "" }));
+  }, [contractDates.data]);
 
   const activity = useQuery({
     queryKey: ["task-activity", task?.id],
@@ -112,11 +145,12 @@ export function TaskSheet({
 
   async function save() {
     if (!task || locked) return;
+    const combinedEvidence = [form.evidence_url.trim(), ...form.evidence_files].filter(Boolean).join("\n");
     if (
       task.requires_client_approval &&
       form.status === "waiting_client" &&
       task.status !== "waiting_client" &&
-      !form.evidence_url.trim()
+      !combinedEvidence
     ) {
       toast.error("Add the evidence link first — the hotel owner must see the work before approving.");
       return;
@@ -124,9 +158,26 @@ export function TaskSheet({
     const dateError = taskDateError(canEditPlan, form.due_date);
     if (dateError) { toast.error(dateError); return; }
     setSaving(true);
+    if (isFinanceCalendarTask && contractDates.data &&
+      (form.contract_start !== (contractDates.data.contract_start ?? "") || form.contract_end !== (contractDates.data.contract_end ?? ""))) {
+      const { error: datesError } = await supabase.rpc("set_finance_onboarding_contract_dates", {
+        _launch_id: task.launch_id,
+        // The RPC accepts SQL NULL to clear dates; generated argument types omit nullability.
+        _contract_start: (form.contract_start || null) as unknown as string,
+        _contract_end: (form.contract_end || null) as unknown as string,
+      });
+      if (datesError) {
+        setSaving(false);
+        toast.error(datesError.message);
+        return;
+      }
+      qc.invalidateQueries({ queryKey: ["finance-onboarding-contract-dates", task.launch_id] });
+      qc.invalidateQueries({ queryKey: ["client-commercials"] });
+      qc.invalidateQueries({ queryKey: ["finance-overview"] });
+    }
     const patch = {
       status: form.status as typeof task.status,
-      evidence_url: form.evidence_url || null,
+      evidence_url: combinedEvidence || null,
       notes: form.notes || null,
       ...taskBlockerFields(form.status, form.blocker_reason, form.blocker_impact),
       ...(canEditPlan
@@ -147,6 +198,12 @@ export function TaskSheet({
     if (!updated || updated.status !== form.status) {
       toast.error("The task update was not confirmed. Check your access, then refresh and try again.");
       return;
+    }
+    const removedFiles = (task.evidence_url ?? "").split("\n").map((e) => e.trim())
+      .filter((e) => e.includes("/task-evidence/") && !form.evidence_files.includes(e));
+    if (removedFiles.length) {
+      const { error: removeError } = await supabase.storage.from("client-files").remove(removedFiles);
+      if (removeError) toast.error(`Task saved, but an old file could not be deleted: ${removeError.message}`);
     }
     toast.success(`${task.code} saved`);
     for (const k of invalidateKeys) qc.invalidateQueries({ queryKey: k });
@@ -182,6 +239,20 @@ export function TaskSheet({
                 </div>
               ) : null}
 
+              {isFinanceCalendarTask ? (
+                <div className="grid grid-cols-2 gap-3 rounded-lg border bg-muted/20 p-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="finance-contract-start">Contract start date</Label>
+                    <Input id="finance-contract-start" type="date" value={form.contract_start} disabled={locked || saving || contractDates.isLoading} onChange={(e) => setForm({ ...form, contract_start: e.target.value })} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="finance-contract-end">Contract end date</Label>
+                    <Input id="finance-contract-end" type="date" min={form.contract_start || undefined} value={form.contract_end} disabled={locked || saving || contractDates.isLoading} onChange={(e) => setForm({ ...form, contract_end: e.target.value })} />
+                  </div>
+                  {contractDates.error ? <p className="col-span-2 text-xs text-destructive">Could not load contract dates: {contractDates.error.message}</p> : null}
+                </div>
+              ) : null}
+
               {task.requires_client_approval ? (
                 <div className="rounded-lg border border-warning/50 bg-warning/10 p-3">
                   <p className="font-medium">Needs the hotel's approval</p>
@@ -198,7 +269,7 @@ export function TaskSheet({
                 </div>
               ) : null}
 
-              {locked ? <div className="space-y-2 border-l-2 border-warning pl-3"><p className="font-medium">Locked: waiting for Gate A</p>{isManager ? <><Label>Override reason</Label><Textarea value={overrideReason} onChange={e => setOverrideReason(e.target.value)} /><Button variant="outline" onClick={override} disabled={!overrideReason.trim()}>Override this task</Button></> : null}</div> : null}
+              {locked ? <div className="space-y-2 border-l-2 border-warning pl-3"><p className="font-medium">{gateLockMessage(task.code)}</p>{isManager && canOverrideGateLock(task.code) ? <><Label>Override reason</Label><Textarea value={overrideReason} onChange={e => setOverrideReason(e.target.value)} /><Button variant="outline" onClick={override} disabled={!overrideReason.trim()}>Override this task</Button></> : null}</div> : null}
               <fieldset disabled={locked || lock.isLoading} className="space-y-5">
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
@@ -239,20 +310,56 @@ export function TaskSheet({
               <div className="space-y-1.5">
                 <Label>Evidence link</Label>
                 <Input placeholder="https://…" value={form.evidence_url} onChange={(e) => setForm({ ...form, evidence_url: e.target.value })} />
+                {form.evidence_files.length ? (
+                  <ul className="space-y-2 rounded-xl border bg-muted/20 p-2" aria-label="Attached evidence files">
+                    {form.evidence_files.map((path, index) => {
+                      const fileName = evidenceDisplayName(path, index);
+                      return (
+                        <li key={path} className="flex min-w-0 items-center gap-3 rounded-lg border bg-background px-3 py-2.5 shadow-sm">
+                          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary/5 text-primary"><FileText className="h-4 w-4" /></span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate font-medium" title={fileName}>{fileName}</span>
+                            <span className="block text-xs text-muted-foreground">Evidence attachment</span>
+                          </span>
+                          <Button type="button" variant="outline" size="sm" className="shrink-0 gap-1.5" disabled={saving} onClick={async () => {
+                            const tab = window.open("about:blank", "_blank");
+                            if (!tab) { toast.error("Allow pop-ups to open the evidence file."); return; }
+                            tab.opener = null;
+                            const url = await openEvidenceUrl(path);
+                            if (!url) { tab.close(); toast.error("Could not open this evidence file. Check your access and try again."); return; }
+                            tab.location.href = url;
+                          }}><ExternalLink className="h-3.5 w-3.5" /> Open</Button>
+                          <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${fileName}`} disabled={saving} onClick={() => {
+                            // Only detach here; the stored file is deleted after Save succeeds.
+                            setForm((prev) => ({ ...prev, evidence_files: prev.evidence_files.filter((item) => item !== path) }));
+                            toast.success(`${fileName} will be removed when you save`);
+                          }}><X className="h-4 w-4" /></Button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : null}
                 <Label htmlFor="task-evidence-file">Upload evidence</Label>
-                <Input id="task-evidence-file" type="file" accept="application/pdf,image/png,image/jpeg" disabled={saving} onChange={async e => {
-                  const file=e.target.files?.[0];if(!file||!task)return;
-                  if(file.size>10*1024*1024){toast.error('Maximum file size is 10 MB');return;}
-                  if(!['application/pdf','image/png','image/jpeg'].includes(file.type)){toast.error('Choose a PDF, PNG or JPEG');return;}
+                <Input id="task-evidence-file" type="file" multiple accept="application/pdf,image/png,image/jpeg" disabled={saving} onChange={async e => {
+                  const files=Array.from(e.target.files ?? []);if(!files.length||!task)return;
+                  const invalid=files.find(file=>file.size>10*1024*1024||!['application/pdf','image/png','image/jpeg'].includes(file.type));
+                  if(invalid){toast.error(invalid.size>10*1024*1024?'Each file must be 10 MB or smaller':'Choose PDF, PNG or JPEG files');e.target.value='';return;}
                   setSaving(true);
                   // QA-19: any failure (network, storage) must release the sheet.
                   try{
                     const {data:row,error:readError}=await supabase.from('client_tasks').select('client_id').eq('id',task.id).maybeSingle();
                     if(readError||!row){toast.error(readError?.message??'Task not found');return;}
-                    const extension=file.type==='application/pdf'?'pdf':file.type==='image/png'?'png':'jpg';
-                    const path=`${row.client_id}/task-evidence/${crypto.randomUUID()}.${extension}`;
-                    const {error}=await supabase.storage.from('client-files').upload(path,file,{contentType:file.type});
-                    if(error)toast.error(error.message);else setForm(prev=>({...prev,evidence_url:path}));
+                    const uploaded:string[]=[];
+                    for(const file of files){
+                      const extension=file.type==='application/pdf'?'pdf':file.type==='image/png'?'png':'jpg';
+                      const safeName=file.name.normalize('NFKD').replace(/[^\w.-]+/g,'_').replace(/^[_-]+|[_-]+$/g,'').slice(-100)||`evidence.${extension}`;
+                      const path=`${row.client_id}/task-evidence/${task.id}/${crypto.randomUUID()}-${safeName}`;
+                      const {error}=await supabase.storage.from('client-files').upload(path,file,{contentType:file.type});
+                      if(error)throw error;
+                      uploaded.push(path);
+                    }
+                    setForm(prev=>({...prev,evidence_files:[...prev.evidence_files,...uploaded]}));
+                    toast.success(`${uploaded.length} evidence file${uploaded.length===1?'':'s'} uploaded`);
                   }catch(err){toast.error(err instanceof Error?err.message:'Upload failed');}
                   finally{setSaving(false);e.target.value='';}
                 }}/>

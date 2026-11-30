@@ -65,7 +65,8 @@ export function refetchRawData(
  * Months a history fetch will attempt for one mapping, oldest first.
  * Shared by the server runner and the /data-sync progress pill so the
  * "n/N months" total can never disagree with what the runner does.
- * Localo history is capped at 18 months; the running month is never included;
+ * Localo backfills the last 18 complete months, including before onboarding.
+ * The running month is never included;
  * one run attempts at most `cap` months (the worker bound).
  */
 export function historyPlan(opts: {
@@ -80,7 +81,7 @@ export function historyPlan(opts: {
   let first = opts.startDate ? `${opts.startDate.slice(0, 7)}-01` : last;
   if (opts.source === "localo") {
     const cutoff = new Date(Date.UTC(+last.slice(0, 4), +last.slice(5, 7) - 1 - 17, 1)).toISOString().slice(0, 10);
-    if (first < cutoff) first = cutoff;
+    first = cutoff;
   }
   const out: string[] = [];
   for (let d = new Date(`${first}T00:00:00Z`); d.toISOString().slice(0, 10) <= last && out.length < cap; d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1))) {

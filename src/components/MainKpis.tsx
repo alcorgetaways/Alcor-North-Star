@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { MetricCard } from "@/components/MetricCard";
 import { int, inr } from "@/lib/format";
@@ -6,15 +6,19 @@ import { monthLabel, previousMonthKey } from "@/lib/kpi";
 import { orderMainKpis, type MainKpi } from "@/lib/main-kpis";
 import { portfolioMainTotals } from "@/lib/main-kpis";
 
-export function useMainKpis(cp: string, month: string) {
-  return useQuery({
+export function mainKpiQueryOptions(cp: string, month: string) {
+  return queryOptions({
     queryKey: ["main-kpis", cp, month], enabled: Boolean(cp), staleTime: 60_000,
     queryFn: async () => {
       const { data, error } = await supabase.rpc("main_kpi_values", { _cp: cp, _month: month });
       if (error) throw error;
-      return orderMainKpis((data ?? []) as MainKpi[]);
+      const rows = Array.isArray(data) ? data : data ? [data] : [];
+      return orderMainKpis(rows as MainKpi[]);
     },
   });
+}
+export function useMainKpis(cp: string, month: string) {
+  return useQuery(mainKpiQueryOptions(cp, month));
 }
 export function MainKpiCards({ items, previous = [] }: { items: Array<{ name: string; value: number | null; kpi_type: string; definition_id?: string; direction?: string }>; previous?: MainKpi[] }) {
   return <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">{items.map((k) => {
@@ -44,7 +48,7 @@ export function HotelMainKpis({ clientId, month, exclude = [] }: { clientId: str
 }
 
 export function AllKpis({clientPipelineId,month}:{clientPipelineId:string;month:string}) {
-  const {data=[],error}=useQuery({queryKey:["all-kpis",clientPipelineId,month],enabled:Boolean(clientPipelineId),queryFn:async()=>{const {data,error}=await supabase.rpc("all_kpi_values",{_cp:clientPipelineId,_month:month});if(error)throw error;return data;}});
+  const {data=[],error}=useQuery({queryKey:["all-kpis",clientPipelineId,month],enabled:Boolean(clientPipelineId),queryFn:async()=>{const {data,error}=await supabase.rpc("all_kpi_values",{_cp:clientPipelineId,_month:month});if(error)throw error;return Array.isArray(data)?data:data?[data]:[];}});
   if(error)return <p role="alert" className="text-sm text-destructive">Could not load all KPIs.</p>;
   return <div className="divide-y divide-border">{data.map((k)=><div key={k.definition_id} className="flex items-center justify-between gap-4 py-2 text-sm"><span>{k.name}</span><span className="font-semibold">{k.value==null?"Not tracked yet":k.kpi_type==="currency"?inr(k.value):`${int(k.value)}${k.kpi_type==="percentage"?"%":""}`}</span></div>)}</div>;
 }

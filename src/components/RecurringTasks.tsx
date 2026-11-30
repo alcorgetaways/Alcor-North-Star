@@ -12,8 +12,15 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FormSection } from "@/components/FormSection";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
+import type { RecurringCadence } from "@/lib/pipeline-recurring-checklists";
 
-export function RecurringTasks({ tasks }: { tasks: RecurringTask[] }) {
+export function RecurringTasks({
+  tasks,
+  cadenceByPipeline,
+}: {
+  tasks: RecurringTask[];
+  cadenceByPipeline?: Record<string, Record<string, RecurringCadence>>;
+}) {
   const mutation = useActivityMutation();
   const [period, setPeriod] = useState<"daily" | "weekly" | "monthly">("monthly");
   const [review, setReview] = useState<RecurringTask | null>(null);
@@ -32,7 +39,16 @@ export function RecurringTasks({ tasks }: { tasks: RecurringTask[] }) {
   ) =>
     mutation.mutate(
       () =>
-        supabase.rpc("update_recurring_task", {
+        t.source_kind === "department"
+          ? supabase.rpc("update_department_recurring_occurrence", {
+              _task: t.id,
+              _status: status,
+              _due: (opts?.due ?? null) as unknown as string,
+              _reason: (opts?.reason ?? null) as unknown as string,
+              _evidence: (opts?.evidence ?? null) as unknown as string,
+              ...(review ? { _owner: owner || t.owner_id, _backup: backup || t.backup_id } : {}),
+            })
+          : supabase.rpc("update_recurring_task", {
           _task: t.id,
           _status: status,
           _due: (opts?.due ?? null) as unknown as string,
@@ -77,9 +93,28 @@ export function RecurringTasks({ tasks }: { tasks: RecurringTask[] }) {
   const weekEnd = new Date(weekStart);
   weekEnd.setDate(weekEnd.getDate() + 6);
   const dueInPeriod = tasks.filter((task) => {
+    // Prefer the duty template cadence returned by activity_workspace. This
+    // prevents daily occurrences from being repeated in Weekly/Monthly and
+    // weekly occurrences from being repeated in Monthly.
+    const scheduledCadence = task.cadence ?? cadenceByPipeline?.[task.pipeline]?.[task.name];
+    const due = new Date(`${task.due_date}T00:00:00`);
+    // Unfinished tasks from an earlier day/week/month stay visible (in their
+    // cadence's tab, or Monthly when unknown) so they can be done late or reviewed.
+    const open = !["done", "closed", "superseded"].includes(task.status);
+    if (open && task.due_date < todayKey) {
+      const tab = scheduledCadence === "daily" ? "daily" : scheduledCadence === "weekly" ? "weekly" : "monthly";
+      const pastPeriod = tab === "daily" ? true : tab === "weekly" ? due < weekStart : task.due_date.slice(0, 7) < todayKey.slice(0, 7);
+      if (pastPeriod) return period === tab;
+    }
+    if (cadenceByPipeline && !scheduledCadence) return false;
+    if (scheduledCadence) {
+      if (period === "daily") return scheduledCadence === "daily" && task.due_date === todayKey;
+      if (period === "weekly") return scheduledCadence === "weekly" && due >= weekStart && due <= weekEnd;
+      return (["monthly", "twice_monthly", "quarterly", "ongoing"] as string[]).includes(scheduledCadence)
+        && task.due_date.slice(0, 7) === todayKey.slice(0, 7);
+    }
     if (period === "monthly") return true;
     if (period === "daily") return task.due_date === todayKey;
-    const due = new Date(`${task.due_date}T00:00:00`);
     return due >= weekStart && due <= weekEnd;
   });
   const periodLabel = period === "daily" ? "today" : period === "weekly" ? "this week" : "this month";
@@ -189,7 +224,7 @@ export function RecurringTasks({ tasks }: { tasks: RecurringTask[] }) {
                     setReason("");
                     setDate(t.due_date);
                     setOwner(t.owner_id);
-                    setBackup(t.backup_id);
+                    setBackup(t.backup_id ?? "");
                   }}
                 >
                   Review

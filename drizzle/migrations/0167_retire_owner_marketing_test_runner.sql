@@ -1,0 +1,1 @@
+DROP FUNCTION public._q86_run_suite(text);

@@ -2,10 +2,13 @@ import { ArrowDownRight, ArrowUpRight, CheckCircle2, FileText, Minus, XCircle } 
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { monthLabel } from "@/lib/kpi";
+import { int } from "@/lib/format";
+import { OwnerMonthlyTable } from "@/components/OwnerMonthlyTable";
 import { DataTable } from "@/components/DataTable";
 import { EmptyState } from "@/components/EmptyState";
 import {
   GBP_METRICS,
+  type GbpMetric,
   changePct,
   num,
   reportKindLabel,
@@ -39,12 +42,15 @@ async function openFile(path: string) {
   window.open(data.signedUrl, "_blank", "noopener");
 }
 
+export type OwnerGbpMonth = { month: string; values: Partial<Record<GbpMetric | "new_reviews", number | null>> };
+
 type Props = {
   title?: string;
   description?: string;
-  entries: GbpEntry[];
+  entries?: GbpEntry[];
   reports?: GbpReport[];
   limit?: number;
+  ownerHistory?: OwnerGbpMonth[];
 };
 
 /**
@@ -54,9 +60,10 @@ type Props = {
 export function GbpKpiSection({
   title = "Google Business Profile performance",
   description = "Monthly GBP delivery and engagement with month-on-month change.",
-  entries,
+  entries = [],
   reports = [],
   limit = 12,
+  ownerHistory,
 }: Props) {
   const sortedAll = [...entries].sort((a, b) => b.month.localeCompare(a.month));
   const rows = sortedAll.slice(0, limit);
@@ -90,7 +97,21 @@ export function GbpKpiSection({
         <p className="text-xs text-muted-foreground">{description}</p>
       </div>
 
-      {!latest ? (
+      {ownerHistory ? (
+        <OwnerMonthlyTable rows={ownerHistory} rowKey={(row) => row.month} columns={[
+          { key: "month", header: "Month", render: (row) => monthLabel(row.month) },
+          ...GBP_METRICS.map(({ key, label }) => ({
+            key,
+            header: key === "five_star_reviews" ? "New 5-star reviews" : label,
+            align: "right" as const,
+            render: (row: OwnerGbpMonth) => {
+              const value = row.values[key === "five_star_reviews" ? "new_reviews" : key];
+              if (key === "booking_clicks" && value === 0) return "Not configured on profile";
+              return key === "five_star_reviews" && value != null && value > 0 ? "+" + int(value) : int(value);
+            },
+          })),
+        ]} />
+      ) : !latest ? (
         <EmptyState title="No Google Business Profile numbers logged yet." />
       ) : (
         <>
@@ -168,7 +189,7 @@ export function GbpKpiSection({
                   <button
                     type="button"
                     onClick={() => void openFile(r.file_path!)}
-                    className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+                    className={`inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground ${ownerHistory ? "min-h-10" : ""}`}
                   >
                     <FileText className="h-3.5 w-3.5" /> Open
                   </button>

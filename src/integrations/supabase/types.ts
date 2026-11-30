@@ -414,6 +414,122 @@ export type Database = {
         }
         Relationships: []
       }
+      agent_submissions: {
+        Row: {
+          agent_code: string
+          body: Json
+          checkpoint: number
+          client_id: string | null
+          confidence: number | null
+          could_not_check: Json
+          cp1_at: string | null
+          cp1_by: string | null
+          cp1_decision: string | null
+          cp1_reason: string | null
+          cp2_at: string | null
+          cp2_by: string | null
+          cp2_decision: string | null
+          cp2_reason: string | null
+          created_at: string
+          due_at: string | null
+          edited_body: Json | null
+          id: string
+          kind: string
+          needs_cp2: boolean
+          pipeline_id: string
+          risk_tier: string
+          sources: Json
+          status: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          agent_code: string
+          body?: Json
+          checkpoint?: number
+          client_id?: string | null
+          confidence?: number | null
+          could_not_check?: Json
+          cp1_at?: string | null
+          cp1_by?: string | null
+          cp1_decision?: string | null
+          cp1_reason?: string | null
+          cp2_at?: string | null
+          cp2_by?: string | null
+          cp2_decision?: string | null
+          cp2_reason?: string | null
+          created_at?: string
+          due_at?: string | null
+          edited_body?: Json | null
+          id?: string
+          kind?: string
+          needs_cp2?: boolean
+          pipeline_id: string
+          risk_tier: string
+          sources?: Json
+          status?: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          agent_code?: string
+          body?: Json
+          checkpoint?: number
+          client_id?: string | null
+          confidence?: number | null
+          could_not_check?: Json
+          cp1_at?: string | null
+          cp1_by?: string | null
+          cp1_decision?: string | null
+          cp1_reason?: string | null
+          cp2_at?: string | null
+          cp2_by?: string | null
+          cp2_decision?: string | null
+          cp2_reason?: string | null
+          created_at?: string
+          due_at?: string | null
+          edited_body?: Json | null
+          id?: string
+          kind?: string
+          needs_cp2?: boolean
+          pipeline_id?: string
+          risk_tier?: string
+          sources?: Json
+          status?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_submissions_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agent_submissions_cp1_by_fkey"
+            columns: ["cp1_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agent_submissions_cp2_by_fkey"
+            columns: ["cp2_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agent_submissions_pipeline_id_fkey"
+            columns: ["pipeline_id"]
+            isOneToOne: false
+            referencedRelation: "pipelines"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       app_settings: {
         Row: {
           key: string
@@ -434,6 +550,173 @@ export type Database = {
           value?: Json
         }
         Relationships: []
+      }
+      attendance_punches: {
+        Row: {
+          accuracy_m: number | null
+          at: string
+          day: string
+          distance_m: number | null
+          face_verified: boolean | null
+          id: string
+          kind: string
+          lat: number | null
+          lng: number | null
+          location_id: string | null
+          mode: string
+          regularization_id: string | null
+          selfie_path: string | null
+          source: string
+          user_id: string
+          within_fence: boolean | null
+        }
+        Insert: {
+          accuracy_m?: number | null
+          at?: string
+          day: string
+          distance_m?: number | null
+          face_verified?: boolean | null
+          id?: string
+          kind: string
+          lat?: number | null
+          lng?: number | null
+          location_id?: string | null
+          mode: string
+          regularization_id?: string | null
+          selfie_path?: string | null
+          source?: string
+          user_id: string
+          within_fence?: boolean | null
+        }
+        Update: {
+          accuracy_m?: number | null
+          at?: string
+          day?: string
+          distance_m?: number | null
+          face_verified?: boolean | null
+          id?: string
+          kind?: string
+          lat?: number | null
+          lng?: number | null
+          location_id?: string | null
+          mode?: string
+          regularization_id?: string | null
+          selfie_path?: string | null
+          source?: string
+          user_id?: string
+          within_fence?: boolean | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "attendance_punches_location_id_fkey"
+            columns: ["location_id"]
+            isOneToOne: false
+            referencedRelation: "work_locations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "attendance_punches_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      attendance_regularizations: {
+        Row: {
+          created_at: string
+          day: string
+          decided_at: string | null
+          decided_by: string | null
+          decision_remark: string | null
+          id: string
+          login_time: string
+          logout_time: string
+          reason: string
+          status: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          day: string
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_remark?: string | null
+          id?: string
+          login_time: string
+          logout_time: string
+          reason: string
+          status?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          day?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_remark?: string | null
+          id?: string
+          login_time?: string
+          logout_time?: string
+          reason?: string
+          status?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "attendance_regularizations_decided_by_fkey"
+            columns: ["decided_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "attendance_regularizations_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      attendance_settings: {
+        Row: {
+          grace_minutes: number
+          id: boolean
+          max_accuracy_m: number
+          selfie_required: boolean
+          shift_start: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          grace_minutes?: number
+          id?: boolean
+          max_accuracy_m?: number
+          selfie_required?: boolean
+          shift_start?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          grace_minutes?: number
+          id?: boolean
+          max_accuracy_m?: number
+          selfie_required?: boolean
+          shift_start?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "attendance_settings_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       bd_targets: {
         Row: {
@@ -1125,6 +1408,7 @@ export type Database = {
           payment_screenshot_path: string | null
           plan_id: string
           plan_version_id: string | null
+          pms_option: string | null
           previous_launch_id: string | null
           previous_status: string | null
           quarterly_fee_inr: number | null
@@ -1167,6 +1451,8 @@ export type Database = {
           contract_signed_on?: string | null
           contract_start?: string | null
           contract_start_approx?: boolean
+          core_onboarding_completed_at?: string | null
+          core_onboarding_due_date?: string | null
           created_at?: string
           created_by?: string | null
           crm_option?: string | null
@@ -1202,6 +1488,7 @@ export type Database = {
           payment_screenshot_path?: string | null
           plan_id: string
           plan_version_id?: string | null
+          pms_option?: string | null
           previous_launch_id?: string | null
           previous_status?: string | null
           quarterly_fee_inr?: number | null
@@ -1244,6 +1531,8 @@ export type Database = {
           contract_signed_on?: string | null
           contract_start?: string | null
           contract_start_approx?: boolean
+          core_onboarding_completed_at?: string | null
+          core_onboarding_due_date?: string | null
           created_at?: string
           created_by?: string | null
           crm_option?: string | null
@@ -1279,6 +1568,7 @@ export type Database = {
           payment_screenshot_path?: string | null
           plan_id?: string
           plan_version_id?: string | null
+          pms_option?: string | null
           previous_launch_id?: string | null
           previous_status?: string | null
           quarterly_fee_inr?: number | null
@@ -1423,7 +1713,10 @@ export type Database = {
           failed_at: string | null
           held: boolean
           id: string
+          invoice_name: string | null
+          invoice_path: string | null
           kind: string
+          payment_email_draft_id: string | null
           sent_at: string | null
           subject: string | null
           task_id: string | null
@@ -1443,7 +1736,10 @@ export type Database = {
           failed_at?: string | null
           held?: boolean
           id?: string
+          invoice_name?: string | null
+          invoice_path?: string | null
           kind: string
+          payment_email_draft_id?: string | null
           sent_at?: string | null
           subject?: string | null
           task_id?: string | null
@@ -1463,7 +1759,10 @@ export type Database = {
           failed_at?: string | null
           held?: boolean
           id?: string
+          invoice_name?: string | null
+          invoice_path?: string | null
           kind?: string
+          payment_email_draft_id?: string | null
           sent_at?: string | null
           subject?: string | null
           task_id?: string | null
@@ -1551,6 +1850,56 @@ export type Database = {
             columns: ["primary_user_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      client_payments: {
+        Row: {
+          amount_inr: number | null
+          billing_month: string
+          client_id: string
+          evidence_path: string | null
+          evidence_url: string | null
+          id: string
+          note: string | null
+          recorded_by: string | null
+          status: string
+          updated_at: string
+          utr_number: string | null
+        }
+        Insert: {
+          amount_inr?: number | null
+          billing_month: string
+          client_id: string
+          evidence_path?: string | null
+          evidence_url?: string | null
+          id?: string
+          note?: string | null
+          recorded_by?: string | null
+          status?: string
+          updated_at?: string
+          utr_number?: string | null
+        }
+        Update: {
+          amount_inr?: number | null
+          billing_month?: string
+          client_id?: string
+          evidence_path?: string | null
+          evidence_url?: string | null
+          id?: string
+          note?: string | null
+          recorded_by?: string | null
+          status?: string
+          updated_at?: string
+          utr_number?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_payments_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
             referencedColumns: ["id"]
           },
         ]
@@ -2406,6 +2755,36 @@ export type Database = {
           },
         ]
       }
+      configured_pipeline_heads: {
+        Row: {
+          pipeline_code: string
+          user_id: string
+        }
+        Insert: {
+          pipeline_code: string
+          user_id: string
+        }
+        Update: {
+          pipeline_code?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "configured_pipeline_heads_pipeline_code_fkey"
+            columns: ["pipeline_code"]
+            isOneToOne: true
+            referencedRelation: "pipelines"
+            referencedColumns: ["code"]
+          },
+          {
+            foreignKeyName: "configured_pipeline_heads_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       credential_access_log: {
         Row: {
           created_at: string
@@ -2678,6 +3057,180 @@ export type Database = {
           },
         ]
       }
+      department_recurring_history: {
+        Row: {
+          action: string
+          actor_id: string | null
+          created_at: string
+          id: string
+          occurrence_id: string
+          reason: string | null
+        }
+        Insert: {
+          action: string
+          actor_id?: string | null
+          created_at?: string
+          id?: string
+          occurrence_id: string
+          reason?: string | null
+        }
+        Update: {
+          action?: string
+          actor_id?: string | null
+          created_at?: string
+          id?: string
+          occurrence_id?: string
+          reason?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "department_recurring_history_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "department_recurring_history_occurrence_id_fkey"
+            columns: ["occurrence_id"]
+            isOneToOne: false
+            referencedRelation: "department_recurring_occurrences"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      department_recurring_occurrences: {
+        Row: {
+          backup_id: string | null
+          blocker_reason: string | null
+          created_at: string
+          done_at: string | null
+          done_by: string | null
+          due_date: string
+          evidence: string | null
+          id: string
+          owner_id: string
+          status: string
+          template_id: string
+        }
+        Insert: {
+          backup_id?: string | null
+          blocker_reason?: string | null
+          created_at?: string
+          done_at?: string | null
+          done_by?: string | null
+          due_date: string
+          evidence?: string | null
+          id?: string
+          owner_id: string
+          status?: string
+          template_id: string
+        }
+        Update: {
+          backup_id?: string | null
+          blocker_reason?: string | null
+          created_at?: string
+          done_at?: string | null
+          done_by?: string | null
+          due_date?: string
+          evidence?: string | null
+          id?: string
+          owner_id?: string
+          status?: string
+          template_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "department_recurring_occurrences_backup_id_fkey"
+            columns: ["backup_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "department_recurring_occurrences_done_by_fkey"
+            columns: ["done_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "department_recurring_occurrences_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "department_recurring_occurrences_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "department_recurring_templates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      department_recurring_templates: {
+        Row: {
+          active: boolean
+          backup_id: string | null
+          created_at: string
+          details: string | null
+          due_day: number | null
+          frequency: string
+          id: string
+          owner_id: string
+          pipeline_id: string
+          title: string
+        }
+        Insert: {
+          active?: boolean
+          backup_id?: string | null
+          created_at?: string
+          details?: string | null
+          due_day?: number | null
+          frequency: string
+          id?: string
+          owner_id: string
+          pipeline_id: string
+          title: string
+        }
+        Update: {
+          active?: boolean
+          backup_id?: string | null
+          created_at?: string
+          details?: string | null
+          due_day?: number | null
+          frequency?: string
+          id?: string
+          owner_id?: string
+          pipeline_id?: string
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "department_recurring_templates_backup_id_fkey"
+            columns: ["backup_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "department_recurring_templates_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "department_recurring_templates_pipeline_id_fkey"
+            columns: ["pipeline_id"]
+            isOneToOne: false
+            referencedRelation: "pipelines"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       documents: {
         Row: {
           category: string
@@ -2854,6 +3407,7 @@ export type Database = {
           booking_clicks: number
           calls: number
           chat_clicks: number
+          citation_updates: number | null
           client_id: string
           client_pipeline_id: string
           created_at: string
@@ -2867,6 +3421,7 @@ export type Database = {
           photos: number
           posts: number
           profile_interactions: number
+          review_responses: number | null
           status: string
           updated_at: string
           views: number
@@ -2878,6 +3433,7 @@ export type Database = {
           booking_clicks?: number
           calls?: number
           chat_clicks?: number
+          citation_updates?: number | null
           client_id: string
           client_pipeline_id: string
           created_at?: string
@@ -2891,6 +3447,7 @@ export type Database = {
           photos?: number
           posts?: number
           profile_interactions?: number
+          review_responses?: number | null
           status?: string
           updated_at?: string
           views?: number
@@ -2902,6 +3459,7 @@ export type Database = {
           booking_clicks?: number
           calls?: number
           chat_clicks?: number
+          citation_updates?: number | null
           client_id?: string
           client_pipeline_id?: string
           created_at?: string
@@ -2915,6 +3473,7 @@ export type Database = {
           photos?: number
           posts?: number
           profile_interactions?: number
+          review_responses?: number | null
           status?: string
           updated_at?: string
           views?: number
@@ -3265,6 +3824,62 @@ export type Database = {
             columns: ["launch_id"]
             isOneToOne: true
             referencedRelation: "client_launches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      influencer_reports: {
+        Row: {
+          approved_at: string | null
+          approved_by: string | null
+          as_of: string
+          attachment_path: string | null
+          client_pipeline_id: string
+          created_by: string | null
+          id: string
+          kind: string
+          month: string
+          payload: Json
+          status: Database["public"]["Enums"]["report_status"]
+          submitted_at: string | null
+          updated_at: string
+        }
+        Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
+          as_of: string
+          attachment_path?: string | null
+          client_pipeline_id: string
+          created_by?: string | null
+          id?: string
+          kind?: string
+          month: string
+          payload?: Json
+          status?: Database["public"]["Enums"]["report_status"]
+          submitted_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          approved_at?: string | null
+          approved_by?: string | null
+          as_of?: string
+          attachment_path?: string | null
+          client_pipeline_id?: string
+          created_by?: string | null
+          id?: string
+          kind?: string
+          month?: string
+          payload?: Json
+          status?: Database["public"]["Enums"]["report_status"]
+          submitted_at?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "influencer_reports_client_pipeline_id_fkey"
+            columns: ["client_pipeline_id"]
+            isOneToOne: false
+            referencedRelation: "client_pipelines"
             referencedColumns: ["id"]
           },
         ]
@@ -3920,6 +4535,224 @@ export type Database = {
           },
         ]
       }
+      leave_allotments: {
+        Row: {
+          days: number
+          id: string
+          leave_type_id: string
+          user_id: string
+          year: number
+        }
+        Insert: {
+          days: number
+          id?: string
+          leave_type_id: string
+          user_id: string
+          year: number
+        }
+        Update: {
+          days?: number
+          id?: string
+          leave_type_id?: string
+          user_id?: string
+          year?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "leave_allotments_leave_type_id_fkey"
+            columns: ["leave_type_id"]
+            isOneToOne: false
+            referencedRelation: "leave_types"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "leave_allotments_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      leave_request_days: {
+        Row: {
+          amount: number
+          counted: boolean
+          day: string
+          id: string
+          request_id: string
+          status: string
+          unit: string
+          user_id: string
+        }
+        Insert: {
+          amount: number
+          counted?: boolean
+          day: string
+          id?: string
+          request_id: string
+          status?: string
+          unit: string
+          user_id: string
+        }
+        Update: {
+          amount?: number
+          counted?: boolean
+          day?: string
+          id?: string
+          request_id?: string
+          status?: string
+          unit?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "leave_request_days_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: false
+            referencedRelation: "leave_requests"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "leave_request_days_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      leave_requests: {
+        Row: {
+          approver_id: string | null
+          attachment_path: string | null
+          created_at: string
+          decided_at: string | null
+          decided_by: string | null
+          decision_remark: string | null
+          from_date: string
+          id: string
+          leave_type_id: string
+          reason: string
+          status: string
+          to_date: string
+          user_id: string
+        }
+        Insert: {
+          approver_id?: string | null
+          attachment_path?: string | null
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_remark?: string | null
+          from_date: string
+          id?: string
+          leave_type_id: string
+          reason: string
+          status?: string
+          to_date: string
+          user_id: string
+        }
+        Update: {
+          approver_id?: string | null
+          attachment_path?: string | null
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_remark?: string | null
+          from_date?: string
+          id?: string
+          leave_type_id?: string
+          reason?: string
+          status?: string
+          to_date?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "leave_requests_approver_id_fkey"
+            columns: ["approver_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "leave_requests_decided_by_fkey"
+            columns: ["decided_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "leave_requests_leave_type_id_fkey"
+            columns: ["leave_type_id"]
+            isOneToOne: false
+            referencedRelation: "leave_types"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "leave_requests_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      leave_types: {
+        Row: {
+          active: boolean
+          advance_days: number
+          allotted_per_year: number
+          allow_half: boolean
+          allow_quarter: boolean
+          backdated_days: number
+          code: string
+          description: string | null
+          id: string
+          include_holidays: boolean
+          include_week_offs: boolean
+          name: string
+          paid: boolean
+          sort: number
+          updated_at: string
+        }
+        Insert: {
+          active?: boolean
+          advance_days?: number
+          allotted_per_year?: number
+          allow_half?: boolean
+          allow_quarter?: boolean
+          backdated_days?: number
+          code: string
+          description?: string | null
+          id?: string
+          include_holidays?: boolean
+          include_week_offs?: boolean
+          name: string
+          paid?: boolean
+          sort?: number
+          updated_at?: string
+        }
+        Update: {
+          active?: boolean
+          advance_days?: number
+          allotted_per_year?: number
+          allow_half?: boolean
+          allow_quarter?: boolean
+          backdated_days?: number
+          code?: string
+          description?: string | null
+          id?: string
+          include_holidays?: boolean
+          include_week_offs?: boolean
+          name?: string
+          paid?: boolean
+          sort?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       login_emails: {
         Row: {
           attempts: number
@@ -3958,6 +4791,483 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      manual_task_checklist_items: {
+        Row: {
+          created_at: string
+          done: boolean
+          done_at: string | null
+          done_by: string | null
+          id: string
+          label: string
+          sort: number
+          task_id: string
+        }
+        Insert: {
+          created_at?: string
+          done?: boolean
+          done_at?: string | null
+          done_by?: string | null
+          id?: string
+          label: string
+          sort?: number
+          task_id: string
+        }
+        Update: {
+          created_at?: string
+          done?: boolean
+          done_at?: string | null
+          done_by?: string | null
+          id?: string
+          label?: string
+          sort?: number
+          task_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "manual_task_checklist_items_done_by_fkey"
+            columns: ["done_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "manual_task_checklist_items_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "manual_tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      manual_task_files: {
+        Row: {
+          created_at: string
+          file_name: string
+          id: string
+          kind: string
+          mime: string | null
+          path: string
+          size_bytes: number | null
+          task_id: string
+          uploaded_by: string
+        }
+        Insert: {
+          created_at?: string
+          file_name: string
+          id?: string
+          kind?: string
+          mime?: string | null
+          path: string
+          size_bytes?: number | null
+          task_id: string
+          uploaded_by: string
+        }
+        Update: {
+          created_at?: string
+          file_name?: string
+          id?: string
+          kind?: string
+          mime?: string | null
+          path?: string
+          size_bytes?: number | null
+          task_id?: string
+          uploaded_by?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "manual_task_files_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "manual_tasks"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "manual_task_files_uploaded_by_fkey"
+            columns: ["uploaded_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      manual_task_history: {
+        Row: {
+          actor_id: string | null
+          after_state: Json
+          before_state: Json | null
+          created_at: string
+          event: string
+          id: string
+          task_id: string
+        }
+        Insert: {
+          actor_id?: string | null
+          after_state: Json
+          before_state?: Json | null
+          created_at?: string
+          event: string
+          id?: string
+          task_id: string
+        }
+        Update: {
+          actor_id?: string | null
+          after_state?: Json
+          before_state?: Json | null
+          created_at?: string
+          event?: string
+          id?: string
+          task_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "manual_task_history_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "manual_task_history_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "manual_tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      manual_task_recurrences: {
+        Row: {
+          active: boolean
+          assigned_by: string
+          assignee_id: string
+          category: string | null
+          checklist: string[]
+          client_pipeline_id: string | null
+          created_at: string
+          department_pipeline_id: string | null
+          description: string | null
+          due_time: string | null
+          end_date: string | null
+          id: string
+          interval_n: number
+          kind: string
+          month_days: number[]
+          priority: string
+          requires_photo: boolean
+          start_date: string
+          subscriber_ids: string[]
+          tags: string[]
+          title: string
+          updated_at: string
+          weekdays: number[]
+        }
+        Insert: {
+          active?: boolean
+          assigned_by: string
+          assignee_id: string
+          category?: string | null
+          checklist?: string[]
+          client_pipeline_id?: string | null
+          created_at?: string
+          department_pipeline_id?: string | null
+          description?: string | null
+          due_time?: string | null
+          end_date?: string | null
+          id?: string
+          interval_n?: number
+          kind: string
+          month_days?: number[]
+          priority?: string
+          requires_photo?: boolean
+          start_date: string
+          subscriber_ids?: string[]
+          tags?: string[]
+          title: string
+          updated_at?: string
+          weekdays?: number[]
+        }
+        Update: {
+          active?: boolean
+          assigned_by?: string
+          assignee_id?: string
+          category?: string | null
+          checklist?: string[]
+          client_pipeline_id?: string | null
+          created_at?: string
+          department_pipeline_id?: string | null
+          description?: string | null
+          due_time?: string | null
+          end_date?: string | null
+          id?: string
+          interval_n?: number
+          kind?: string
+          month_days?: number[]
+          priority?: string
+          requires_photo?: boolean
+          start_date?: string
+          subscriber_ids?: string[]
+          tags?: string[]
+          title?: string
+          updated_at?: string
+          weekdays?: number[]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "manual_task_recurrences_assigned_by_fkey"
+            columns: ["assigned_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "manual_task_recurrences_assignee_id_fkey"
+            columns: ["assignee_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "manual_task_recurrences_client_pipeline_id_fkey"
+            columns: ["client_pipeline_id"]
+            isOneToOne: false
+            referencedRelation: "client_pipelines"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "manual_task_recurrences_department_pipeline_id_fkey"
+            columns: ["department_pipeline_id"]
+            isOneToOne: false
+            referencedRelation: "pipelines"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      manual_task_reminders: {
+        Row: {
+          channel: string
+          created_at: string
+          created_by: string | null
+          id: string
+          offset_minutes: number
+          sent_at: string | null
+          task_id: string
+        }
+        Insert: {
+          channel?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          offset_minutes: number
+          sent_at?: string | null
+          task_id: string
+        }
+        Update: {
+          channel?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          offset_minutes?: number
+          sent_at?: string | null
+          task_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "manual_task_reminders_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "manual_task_reminders_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "manual_tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      manual_task_templates: {
+        Row: {
+          category: string | null
+          checklist: string[]
+          created_at: string
+          created_by: string
+          description: string | null
+          id: string
+          priority: string
+          shared: boolean
+          tags: string[]
+          title: string
+        }
+        Insert: {
+          category?: string | null
+          checklist?: string[]
+          created_at?: string
+          created_by: string
+          description?: string | null
+          id?: string
+          priority?: string
+          shared?: boolean
+          tags?: string[]
+          title: string
+        }
+        Update: {
+          category?: string | null
+          checklist?: string[]
+          created_at?: string
+          created_by?: string
+          description?: string | null
+          id?: string
+          priority?: string
+          shared?: boolean
+          tags?: string[]
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "manual_task_templates_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      manual_tasks: {
+        Row: {
+          assigned_by: string
+          assignee_id: string
+          category: string | null
+          client_pipeline_id: string | null
+          completed_at: string | null
+          completed_by: string | null
+          completion_note: string | null
+          created_at: string
+          department_pipeline_id: string | null
+          description: string | null
+          due_date: string
+          due_time: string | null
+          end_date: string | null
+          frequency: string
+          id: string
+          parent_task_id: string | null
+          priority: string
+          recurrence_id: string | null
+          reopened_count: number
+          requires_photo: boolean
+          status: string
+          subscriber_ids: string[]
+          tags: string[]
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          assigned_by: string
+          assignee_id: string
+          category?: string | null
+          client_pipeline_id?: string | null
+          completed_at?: string | null
+          completed_by?: string | null
+          completion_note?: string | null
+          created_at?: string
+          department_pipeline_id?: string | null
+          description?: string | null
+          due_date: string
+          due_time?: string | null
+          end_date?: string | null
+          frequency?: string
+          id?: string
+          parent_task_id?: string | null
+          priority?: string
+          recurrence_id?: string | null
+          reopened_count?: number
+          requires_photo?: boolean
+          status?: string
+          subscriber_ids?: string[]
+          tags?: string[]
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          assigned_by?: string
+          assignee_id?: string
+          category?: string | null
+          client_pipeline_id?: string | null
+          completed_at?: string | null
+          completed_by?: string | null
+          completion_note?: string | null
+          created_at?: string
+          department_pipeline_id?: string | null
+          description?: string | null
+          due_date?: string
+          due_time?: string | null
+          end_date?: string | null
+          frequency?: string
+          id?: string
+          parent_task_id?: string | null
+          priority?: string
+          recurrence_id?: string | null
+          reopened_count?: number
+          requires_photo?: boolean
+          status?: string
+          subscriber_ids?: string[]
+          tags?: string[]
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "manual_tasks_assigned_by_fkey"
+            columns: ["assigned_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "manual_tasks_assignee_id_fkey"
+            columns: ["assignee_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "manual_tasks_client_pipeline_id_fkey"
+            columns: ["client_pipeline_id"]
+            isOneToOne: false
+            referencedRelation: "client_pipelines"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "manual_tasks_completed_by_fkey"
+            columns: ["completed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "manual_tasks_department_pipeline_id_fkey"
+            columns: ["department_pipeline_id"]
+            isOneToOne: false
+            referencedRelation: "pipelines"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "manual_tasks_parent_task_id_fkey"
+            columns: ["parent_task_id"]
+            isOneToOne: false
+            referencedRelation: "manual_tasks"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "manual_tasks_recurrence_fk"
+            columns: ["recurrence_id"]
+            isOneToOne: false
+            referencedRelation: "manual_task_recurrences"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       monthly_reports: {
         Row: {
@@ -4256,6 +5566,39 @@ export type Database = {
           sort_order?: number
         }
         Relationships: []
+      }
+      onboarding_module_rules: {
+        Row: {
+          mode: string
+          module_code: string
+          plan_id: string
+        }
+        Insert: {
+          mode: string
+          module_code: string
+          plan_id: string
+        }
+        Update: {
+          mode?: string
+          module_code?: string
+          plan_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "onboarding_module_rules_module_code_fkey"
+            columns: ["module_code"]
+            isOneToOne: false
+            referencedRelation: "launch_modules"
+            referencedColumns: ["code"]
+          },
+          {
+            foreignKeyName: "onboarding_module_rules_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "plans"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       ota_records: {
         Row: {
@@ -4986,8 +6329,44 @@ export type Database = {
           },
         ]
       }
+      profile_face_references: {
+        Row: {
+          created_at: string
+          id: string
+          photo_path: string
+          slot_number: number
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          photo_path: string
+          slot_number: number
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          photo_path?: string
+          slot_number?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "profile_face_references_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
+          attendance_mode: string
           client_id: string | null
           created_at: string
           department: string | null
@@ -5000,11 +6379,13 @@ export type Database = {
           mobile: string | null
           must_change_password: boolean
           photo_url: string | null
+          reporting_manager_id: string | null
           source_sheet_status: string | null
           status: string
           updated_at: string
         }
         Insert: {
+          attendance_mode?: string
           client_id?: string | null
           created_at?: string
           department?: string | null
@@ -5017,11 +6398,13 @@ export type Database = {
           mobile?: string | null
           must_change_password?: boolean
           photo_url?: string | null
+          reporting_manager_id?: string | null
           source_sheet_status?: string | null
           status?: string
           updated_at?: string
         }
         Update: {
+          attendance_mode?: string
           client_id?: string | null
           created_at?: string
           department?: string | null
@@ -5034,6 +6417,7 @@ export type Database = {
           mobile?: string | null
           must_change_password?: boolean
           photo_url?: string | null
+          reporting_manager_id?: string | null
           source_sheet_status?: string | null
           status?: string
           updated_at?: string
@@ -5044,6 +6428,13 @@ export type Database = {
             columns: ["client_id"]
             isOneToOne: false
             referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "profiles_reporting_manager_id_fkey"
+            columns: ["reporting_manager_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -5878,6 +7269,45 @@ export type Database = {
           },
         ]
       }
+      staff_week_offs: {
+        Row: {
+          id: string
+          updated_at: string
+          updated_by: string | null
+          user_id: string | null
+          weekdays: number[]
+        }
+        Insert: {
+          id?: string
+          updated_at?: string
+          updated_by?: string | null
+          user_id?: string | null
+          weekdays?: number[]
+        }
+        Update: {
+          id?: string
+          updated_at?: string
+          updated_by?: string | null
+          user_id?: string | null
+          weekdays?: number[]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "staff_week_offs_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "staff_week_offs_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       task_activity: {
         Row: {
           action: string
@@ -5995,6 +7425,39 @@ export type Database = {
           },
         ]
       }
+      template_workflow_defaults: {
+        Row: {
+          owner_id: string | null
+          prerequisite_gate: string | null
+          template_id: string
+        }
+        Insert: {
+          owner_id?: string | null
+          prerequisite_gate?: string | null
+          template_id: string
+        }
+        Update: {
+          owner_id?: string | null
+          prerequisite_gate?: string | null
+          template_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "template_workflow_defaults_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "template_workflow_defaults_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: true
+            referencedRelation: "checklist_templates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       user_roles: {
         Row: {
           id: string
@@ -6079,6 +7542,36 @@ export type Database = {
           },
         ]
       }
+      work_locations: {
+        Row: {
+          active: boolean
+          created_at: string
+          id: string
+          lat: number
+          lng: number
+          name: string
+          radius_m: number
+        }
+        Insert: {
+          active?: boolean
+          created_at?: string
+          id?: string
+          lat: number
+          lng: number
+          name: string
+          radius_m?: number
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          id?: string
+          lat?: number
+          lng?: number
+          name?: string
+          radius_m?: number
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -6101,6 +7594,7 @@ export type Database = {
       }
       _is_backend_caller: { Args: never; Returns: boolean }
       _kpi_caller_ok: { Args: { _cp: string }; Returns: boolean }
+      _kpi_col_ok: { Args: { _col: string; _tbl: string }; Returns: boolean }
       _kpi_prev_actual_core: {
         Args: { _cp: string; _def: string; _month: string }
         Returns: number
@@ -6118,6 +7612,7 @@ export type Database = {
       _q71_run_suite: { Args: { _script: string }; Returns: string }
       _q74_run_suite: { Args: { _script: string }; Returns: string }
       _q77_run_suite: { Args: { _script: string }; Returns: string }
+      _q80_run_queue_test: { Args: { _script: string }; Returns: string }
       _rd_associates_core: {
         Args: never
         Returns: {
@@ -6182,6 +7677,32 @@ export type Database = {
         }
         Returns: Json
       }
+      agent_submission_visible: {
+        Args: {
+          _checkpoint: number
+          _client_id: string
+          _pipeline_id: string
+          _uid: string
+        }
+        Returns: boolean
+      }
+      agent_submit: {
+        Args: {
+          _agent_code: string
+          _body?: Json
+          _client_id?: string
+          _confidence?: number
+          _could_not_check?: Json
+          _due_at?: string
+          _kind?: string
+          _needs_cp2?: boolean
+          _pipeline_code: string
+          _risk_tier: string
+          _sources?: Json
+          _title: string
+        }
+        Returns: string
+      }
       all_kpi_values: {
         Args: { _cp: string; _month: string }
         Returns: {
@@ -6195,6 +7716,15 @@ export type Database = {
           value: number
         }[]
       }
+      apply_leave: {
+        Args: {
+          _attachment_path?: string
+          _days: Json
+          _leave_type: string
+          _reason: string
+        }
+        Returns: string
+      }
       approve_fetched_kpis: { Args: { _id: string }; Returns: undefined }
       approve_kpi_targets: { Args: { _ids: string[] }; Returns: number }
       approve_pipeline_baseline: { Args: { _cp: string }; Returns: undefined }
@@ -6206,6 +7736,44 @@ export type Database = {
       assign_imported_issue: {
         Args: { _client_id: string; _issue_id: string }
         Returns: string
+      }
+      attendance_punch:
+        | {
+            Args: {
+              _accuracy: number
+              _kind: string
+              _lat: number
+              _lng: number
+              _selfie_path: string
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              _accuracy: number
+              _face_verified?: boolean
+              _kind: string
+              _lat: number
+              _lng: number
+              _selfie_path: string
+            }
+            Returns: Json
+          }
+      attendance_summary: {
+        Args: { _from: string; _to: string; _user?: string }
+        Returns: {
+          day: string
+          first_in: string
+          full_name: string
+          last_out: string
+          late: boolean
+          leave_amount: number
+          regularized: boolean
+          status: string
+          user_id: string
+          verified: boolean
+          worked_minutes: number
+        }[]
       }
       bd_target_progress: { Args: never; Returns: Json }
       blocked_escalation_level: {
@@ -6239,6 +7807,10 @@ export type Database = {
       can_manage_rd: { Args: { _uid: string }; Returns: boolean }
       can_read_client_file: { Args: { _name: string }; Returns: boolean }
       can_read_fetched: { Args: { _cp: string }; Returns: boolean }
+      can_upload_scoped_task_evidence: {
+        Args: { _path: string }
+        Returns: boolean
+      }
       can_view_action: {
         Args: { _client_id: string; _pipeline_id: string; _responsible: string }
         Returns: boolean
@@ -6268,6 +7840,7 @@ export type Database = {
         Args: { _launch_id: string; _reason?: string }
         Returns: undefined
       }
+      cancel_leave: { Args: { _request: string }; Returns: undefined }
       change_plan: {
         Args: { _launch_id: string; _plan_code: string; _reason: string }
         Returns: string
@@ -6314,6 +7887,15 @@ export type Database = {
         Returns: undefined
       }
       complete_offboarding: { Args: { _launch_id: string }; Returns: undefined }
+      configuration_impact: { Args: { _launch: string }; Returns: Json }
+      configuration_preview: {
+        Args: { _addons: string[]; _custom: string; _plan: string }
+        Returns: Json
+      }
+      configuration_publish: {
+        Args: { _kind: string; _values: Json }
+        Returns: undefined
+      }
       confirm_day0: {
         Args: { _day0?: string; _launch_id: string }
         Returns: undefined
@@ -6355,11 +7937,36 @@ export type Database = {
         Args: { _approve: boolean; _comment?: string; _id: string }
         Returns: undefined
       }
+      decide_influencer_report: {
+        Args: { _action: string; _id: string }
+        Returns: undefined
+      }
+      decide_leave: {
+        Args: {
+          _decision: string
+          _rejected_days?: string[]
+          _remark: string
+          _request: string
+        }
+        Returns: string
+      }
+      decide_regularization: {
+        Args: { _approve: boolean; _id: string; _remark: string }
+        Returns: undefined
+      }
       decide_terms_change: {
         Args: { _approve: boolean; _change_id: string; _note?: string }
         Returns: undefined
       }
+      department_recurring_workspace: {
+        Args: { _mine?: boolean }
+        Returns: Json
+      }
       department_scorecards: { Args: { _month: string }; Returns: Json }
+      distance_m: {
+        Args: { _lat1: number; _lat2: number; _lng1: number; _lng2: number }
+        Returns: number
+      }
       effective_exit_items: {
         Args: { _launch: string }
         Returns: {
@@ -6407,6 +8014,10 @@ export type Database = {
       }
       exit_workspace: { Args: { _launch?: string }; Returns: Json }
       finance_overview: { Args: never; Returns: Json }
+      finance_task_evidence_access: {
+        Args: { _path: string }
+        Returns: boolean
+      }
       find_client_duplicates: {
         Args: {
           _address: string
@@ -6451,7 +8062,16 @@ export type Database = {
           external_name: string
         }[]
       }
+      generate_department_recurring_duties: {
+        Args: { _month?: string }
+        Returns: number
+      }
+      generate_manual_task_occurrences: {
+        Args: { _on?: string; _rule?: string }
+        Returns: number
+      }
       generate_staff_duties: { Args: { _month?: string }; Returns: number }
+      get_launch_progress: { Args: { _launch_id: string }; Returns: Json }
       get_my_alcor_contact: {
         Args: never
         Returns: {
@@ -6478,6 +8098,19 @@ export type Database = {
         Returns: Json
       }
       hr_staff_overview: { Args: never; Returns: Json }
+      influencer_report_can_edit: { Args: { _cp: string }; Returns: boolean }
+      influencer_report_can_read: {
+        Args: {
+          _cp: string
+          _status: Database["public"]["Enums"]["report_status"]
+        }
+        Returns: boolean
+      }
+      influencer_report_file_access: {
+        Args: { _name: string; _write?: boolean }
+        Returns: boolean
+      }
+      influencer_report_workspace: { Args: { _client: string }; Returns: Json }
       influencer_workspace: {
         Args: { _client?: string; _mine?: boolean }
         Returns: Json
@@ -6486,9 +8119,11 @@ export type Database = {
         Args: { _due: string; _status: string }
         Returns: string
       }
+      is_active_internal_staff: { Args: { _user: string }; Returns: boolean }
       is_client_am: { Args: { _client_id: string }; Returns: boolean }
       is_launch_am: { Args: { _launch_id: string }; Returns: boolean }
       is_manager: { Args: { _user_id: string }; Returns: boolean }
+      is_off_day: { Args: { _day: string; _user: string }; Returns: boolean }
       is_pipeline_head: {
         Args: { _pipeline_id: string; _user_id: string }
         Returns: boolean
@@ -6530,12 +8165,46 @@ export type Database = {
         Args: { _cp: string; _def: string; _month: string }
         Returns: Record<string, unknown>
       }
+      la_can_approve: { Args: { _user: string }; Returns: boolean }
+      la_can_view: { Args: { _user: string }; Returns: boolean }
+      la_can_view_folder: { Args: { _folder: string }; Returns: boolean }
+      la_is_admin: { Args: never; Returns: boolean }
+      la_notify_approvers: {
+        Args: {
+          _body: string
+          _kind: string
+          _link: string
+          _title: string
+          _user: string
+        }
+        Returns: undefined
+      }
       launch_commercials: { Args: { _launch_id: string }; Returns: Json }
       launch_due_date: {
         Args: { _day0: string; _week: number }
         Returns: string
       }
+      launch_module_selected: {
+        Args: {
+          l: Database["public"]["Tables"]["client_launches"]["Row"]
+          m: Database["public"]["Tables"]["launch_modules"]["Row"]
+        }
+        Returns: boolean
+      }
       launch_reporting_counts: { Args: never; Returns: Json }
+      leave_balances: {
+        Args: { _user?: string; _year?: number }
+        Returns: {
+          allotted: number
+          balance: number
+          code: string
+          leave_type_id: string
+          name: string
+          paid: boolean
+          pending: number
+          used: number
+        }[]
+      }
       log_admin_action: {
         Args: {
           _action: string
@@ -6547,6 +8216,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      login_email_send_allowed: { Args: { _user_id: string }; Returns: boolean }
       main_kpi_values: {
         Args: { _cp: string; _month: string }
         Returns: {
@@ -6564,6 +8234,34 @@ export type Database = {
         Args: { _client_pipeline_id: string }
         Returns: boolean
       }
+      manual_task_can_manage: {
+        Args: { _assigned_by: string; _cp: string; _dept: string }
+        Returns: boolean
+      }
+      manual_task_digest_items: {
+        Args: { _on: string }
+        Returns: {
+          item: Json
+          user_id: string
+        }[]
+      }
+      manual_task_is_assignee: { Args: { _task: string }; Returns: boolean }
+      manual_task_manage_id: { Args: { _task: string }; Returns: boolean }
+      manual_task_people_ok: {
+        Args: { _assignee: string; _cp: string; _subs: string[] }
+        Returns: string
+      }
+      manual_task_recurs_on: {
+        Args: {
+          _d: string
+          r: Database["public"]["Tables"]["manual_task_recurrences"]["Row"]
+        }
+        Returns: boolean
+      }
+      manual_task_set_status: {
+        Args: { _remark: string; _status: string; _task: string }
+        Returns: undefined
+      }
       merge_clients: {
         Args: { _field_choices?: Json; _merged: string; _survivor: string }
         Returns: Json
@@ -6574,8 +8272,11 @@ export type Database = {
       }
       my_alcor_team: { Args: never; Returns: Json }
       my_client_id: { Args: never; Returns: string }
+      my_communication_growth: { Args: { _source: string }; Returns: Json }
       my_documents: { Args: never; Returns: Json }
       my_invoices: { Args: never; Returns: Json }
+      my_google_ads_exports: { Args: Record<PropertyKey, never>; Returns: Json }
+      my_marketing_source_history: { Args: { _source: string }; Returns: Json }
       my_pipeline_status: { Args: never; Returns: Json }
       norm_domain: { Args: { _v: string }; Returns: string }
       norm_phone: { Args: { _v: string }; Returns: string }
@@ -6603,6 +8304,15 @@ export type Database = {
       owner_launch_upload: {
         Args: { _path: string; _task: string }
         Returns: undefined
+      }
+      pending_login_emails: {
+        Args: never
+        Returns: {
+          attempts: number
+          id: string
+          to_address: string
+          user_id: string
+        }[]
       }
       person_access_summary: { Args: { _user_id: string }; Returns: Json }
       pipeline_default_backup: { Args: { _pipeline: string }; Returns: string }
@@ -6701,8 +8411,16 @@ export type Database = {
       report_due_date: { Args: { _month: string }; Returns: string }
       report_editable: { Args: { _report_id: string }; Returns: boolean }
       report_visible: { Args: { _report_id: string }; Returns: boolean }
+      reports_to: {
+        Args: { _manager: string; _user: string }
+        Returns: boolean
+      }
       request_pipeline_activation: {
         Args: { _pipeline_code: string }
+        Returns: string
+      }
+      request_regularization: {
+        Args: { _day: string; _login: string; _logout: string; _reason: string }
         Returns: string
       }
       request_terms_change: {
@@ -6723,6 +8441,15 @@ export type Database = {
         Returns: undefined
       }
       resume_launch: { Args: { _launch_id: string }; Returns: string }
+      review_agent_submission: {
+        Args: {
+          _decision: string
+          _edited_body?: Json
+          _id: string
+          _reason?: string
+        }
+        Returns: Json
+      }
       review_fetched_kpis: {
         Args: { _confirm?: boolean; _id: string; _values: Json }
         Returns: undefined
@@ -6736,6 +8463,19 @@ export type Database = {
           _month: string
           _plan?: string
           _submit?: boolean
+        }
+        Returns: string
+      }
+      save_client_payment: {
+        Args: {
+          _amount?: number
+          _client_id: string
+          _evidence_path?: string
+          _evidence_url?: string
+          _month: string
+          _note?: string
+          _status?: string
+          _utr?: string
         }
         Returns: string
       }
@@ -6762,6 +8502,18 @@ export type Database = {
         Args: { _contract?: string; _goals?: Json; _id: string }
         Returns: undefined
       }
+      save_influencer_report: {
+        Args: {
+          _as_of: string
+          _attachment?: string
+          _cp: string
+          _id?: string
+          _kind: string
+          _month: string
+          _payload: Json
+        }
+        Returns: string
+      }
       save_pipeline_baseline: {
         Args: {
           _cp: string
@@ -6777,6 +8529,25 @@ export type Database = {
       scorecard_member_reports: {
         Args: { _month: string; _person: string }
         Returns: Json
+      }
+      selected_launch_templates: {
+        Args: { l: Database["public"]["Tables"]["client_launches"]["Row"] }
+        Returns: {
+          template_id: string
+        }[]
+      }
+      send_manual_task_reminders: { Args: { _at?: string }; Returns: number }
+      set_attendance_mode: {
+        Args: { _mode: string; _user: string }
+        Returns: undefined
+      }
+      set_finance_onboarding_contract_dates: {
+        Args: {
+          _contract_end: string
+          _contract_start: string
+          _launch_id: string
+        }
+        Returns: undefined
       }
       set_pipeline_backup: {
         Args: { _backup: string; _member: string }
@@ -6926,6 +8697,18 @@ export type Database = {
         }
         Returns: Json
       }
+      update_department_recurring_occurrence: {
+        Args: {
+          _backup?: string
+          _due?: string
+          _evidence?: string
+          _owner?: string
+          _reason?: string
+          _status: string
+          _task: string
+        }
+        Returns: undefined
+      }
       update_exit_item: {
         Args: { _evidence?: string; _status: string; _task: string }
         Returns: undefined
@@ -6940,6 +8723,10 @@ export type Database = {
           _status: string
           _task: string
         }
+        Returns: undefined
+      }
+      validate_influencer_report: {
+        Args: { _payload: Json }
         Returns: undefined
       }
       void_booking: {

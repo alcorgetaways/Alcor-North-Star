@@ -1,13 +1,15 @@
-<!-- LOVABLE:BEGIN -->
-> [!IMPORTANT]
-> This project is connected to [Lovable](https://lovable.dev). Avoid rewriting
-> published git history — force pushing, or rebasing/amending/squashing commits
-> that are already pushed — as it rewrites history on Lovable's side and the
-> user will likely lose their project history.
->
-> Commits you push to the connected branch sync back to Lovable and show up in
-> the editor, so keep the branch in a working state.
-<!-- LOVABLE:END -->
+## North Star deployment
+
+- Production is https://northstar.alcorgetaways.com. Lovable is retired and unpublished. Do not build or enter data there.
+- Hostinger deploys every push to the GitHub branch `self-host/hostinger`. Never reset, rebase, or force-push that branch.
+- To release, check out `self-host/hostinger`, merge `main`, and verify that `src/lib/email.server.ts` still has `smtpConfigured()`, `src/server.ts` still has `selfHostConnectSrc()`, and `docs/SELF_HOST.md` exists before pushing.
+- If a change includes a database migration, tell Mayank before pushing. Hostinger does not apply database migrations automatically.
+- Deployment details: https://github.com/ManuSapra/alcor-stellar-growth/issues/2
+
+## NON-NEGOTIABLE (owner rules, 19 Nov 2026)
+1. **GitHub-first:** make changes outside Lovable and commit them to the North Star GitHub repository.
+2. **Impact analysis before every change:** before editing, list everywhere in the whole app the change touches or shows up: pages/components, src/lib/access.ts, RLS policies, triggers, RPCs/security-definer functions, digests/reminders/notifications, scorecards/reports, types.ts, SQL suites. Also check the **live database**, because it holds objects that are not in these migrations (e.g. configuration_preview/publish, onboarding_module_rules). Account for every impact in the same change, and record it in the commit message.
+
 - Page access lives only in src/lib/access.ts; the _authenticated guard and the AppShell sidebar both read it, so menu and guard never disagree.
 - Forced first-login password change: profiles.must_change_password is service-role-only (protect_must_change_password trigger); the _authenticated guard redirects flagged users to /change-password and every protected server fn chains requirePasswordChanged (src/lib/password.functions.ts) after requireSupabaseAuth. Staff import is admin-only and rerunnable; new accounts use personal random temporary passwords.
 - Staff client access uses client_staff_assignments only, recomputed from effective launch services and active members; manual exclusions survive recalculation. Pipeline membership alone grants no hotel access. Preserve unmatched_services flags; run access_rls, pipelines_rls and assignments_rls after policy changes.
@@ -36,3 +38,4 @@
 - Task reminders: build_task_digests feeds queue_overdue_digest; action completed_at/by trigger-only; opted-out rows kept via email_skipped for slot dedupe. Test: task_reminders_q72.sql.
 
 - Marketing property selection filters already-visible rows using client UUIDs in URL search; never changes read scope. Follow-up creation uses create_rd_followup SECURITY INVOKER for atomic parent/contact writes under unchanged RLS. Why: shared filters and no orphan follow-ups.
+- Visual system is HSM App UI (Claude artifact "HSM App UI"; same as Pole Star/Founder HQ): ivory glow-ground, frosted-glass card-surface, tile-edge KPI tiles, Lora titles/stats, IBM Plex Sans body, navy sidebar, pill buttons (variant "key" = gold action, one per screen). Tokens live in src/styles.css :root and .internal-app/.client-app; change colours there, not per page. Why: one look across HSM and Alcor apps.

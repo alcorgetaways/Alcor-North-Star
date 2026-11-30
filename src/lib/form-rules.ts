@@ -174,3 +174,15 @@ export function taskDateError(canEditPlan: boolean, date: string) {
 export function allOtasRow<T extends { month: string; ota_name?: string | null }>(rows: T[], month: string) {
   return rows.find((row) => row.month === month && row.ota_name === "All OTAs");
 }
+
+/* ---------- Q81: assigned task draft (anyone → anyone, hotel or internal) ---------- */
+export type ManualTaskDraft = { scope: "internal" | "hotel"; client_pipeline_id: string; assignee_id: string; title: string; due_date: string; end_date?: string };
+/** One rule for the Add-task form; the database trigger enforces the same rules. */
+export function manualTaskDraftError(d: ManualTaskDraft): string | null {
+  if (d.scope === "hotel" && !isUuid(d.client_pipeline_id)) return "Choose the hotel pipeline, or switch to an internal task.";
+  if (!isUuid(d.assignee_id)) return "Choose who will do this task.";
+  if (!d.title.trim()) return "Add a task title.";
+  if (!d.due_date) return "Choose a due date.";
+  if (d.end_date && d.end_date < d.due_date) return "End date cannot be before the due date.";
+  return null;
+}

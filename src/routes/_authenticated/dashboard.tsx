@@ -18,19 +18,14 @@ import {
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { PageHeader } from "@/components/PageHeader";
 import { AlertStack, type AlertItem } from "@/components/AlertStack";
 import { MetricCard, MetricGrid } from "@/components/MetricCard";
-import { SegmentedPill } from "@/components/SegmentedPill";
 import { inr, int, pct as fmtPct } from "@/lib/format";
-import { useState } from "react";
 import { Bar, ComposedChart, Line, ResponsiveContainer, Tooltip as RTooltip, XAxis, YAxis } from "recharts";
 import { DataTable } from "@/components/DataTable";
 import { StatusBadge } from "@/components/StatusBadge";
 import { StatusPill } from "@/components/StatusPill";
 import { PlanCommissionList } from "@/components/PlanCommissionList";
-import type { SocialEntry } from "@/lib/social";
-import type { GbpEntry, GbpReport } from "@/lib/gbp";
 import {
   average,
   currency,
@@ -44,7 +39,8 @@ import {
 } from "@/lib/kpi";
 import { REPORT_STATUS_LABELS } from "@/lib/constants";
 import { Button } from "@/components/ui/button";
-import { MarketingPerformance } from "@/components/SourcePerformance";
+import { PipelineDashboardHero } from "@/components/PipelineDashboardArtwork";
+import { PipelineRecurringChecklist } from "@/components/PipelineRecurringChecklist";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({
@@ -76,17 +72,20 @@ type ReportRow = {
 };
 
 function Dashboard() {
-  const { profile, isManager, isBD } = useAuth();
-  const [period, setPeriod] = useState<"month" | "quarter" | "year">("month");
+  const { profile, roles, isManager, isBD } = useAuth();
+  const isPipelineStaff = roles.includes("pipeline_manager") || roles.includes("team_member");
   const month = monthKey();
   const lastMonth = previousMonthKey(month);
-  const { data: myCodes = [] } = useQuery({
+  const { data: myCodes = [], isLoading: myCodesLoading } = useQuery({
     queryKey: ["my-pipeline-codes", profile?.id],
-    enabled: !!profile?.id && !isManager && !isBD,
+    enabled: !!profile?.id && isPipelineStaff && !roles.includes("admin") && !roles.includes("management"),
     queryFn: async () => {
-      const { data, error } = await supabase.from("pipeline_members").select("pipelines!inner(code)").eq("user_id", profile!.id).eq("active", true);
+      const { data, error } = await supabase.from("pipeline_members").select("role, pipelines!inner(code)").eq("user_id", profile!.id).eq("active", true);
       if (error) throw error;
-      return Array.from(new Set((data as unknown as Array<{ pipelines: { code: string } }>).map((r) => r.pipelines.code)));
+      const memberships = data as unknown as Array<{ role: string; pipelines: { code: string } }>;
+      return Array.from(new Set(memberships
+        .sort((a, b) => Number(b.role === "head") - Number(a.role === "head") || a.pipelines.code.localeCompare(b.pipelines.code))
+        .map((r) => r.pipelines.code)));
     },
   });
   // Staff who only work GBP / Website SEO (or only Social) see their marketing block instead of the ads blocks.
@@ -268,55 +267,6 @@ function Dashboard() {
     },
   });
 
-  const twelveMonthsAgo = (() => {
-    const d = new Date();
-    d.setMonth(d.getMonth() - 12);
-    return monthKey(d);
-  })();
-
-  const { data: social = [] } = useQuery({
-    queryKey: ["social-dashboard"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("social_kpi_entries")
-        .select("id, month, platform, posts, followers, content_views, profile_views, engagement, new_followers").not("client_id", "in", demoIn())
-        .gte("month", twelveMonthsAgo)
-        .order("month", { ascending: false })
-        .limit(2000);
-      if (error) throw error;
-      return data as unknown as SocialEntry[];
-    },
-  });
-
-  const { data: gbp = [] } = useQuery({
-    queryKey: ["gbp-dashboard"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("gbp_kpi_entries")
-        .select(
-          "id, month, posts, photos, five_star_reviews, profile_interactions, chat_clicks, calls, website_clicks, views, booking_clicks, direction_requests",
-        ).not("client_id", "in", demoIn())
-        .gte("month", twelveMonthsAgo)
-        .order("month", { ascending: false })
-        .limit(2000);
-      if (error) throw error;
-      return data as unknown as GbpEntry[];
-    },
-  });
-
-  const { data: gbpReports = [] } = useQuery({
-    queryKey: ["gbp-reports-dashboard"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("gbp_reports")
-        .select("id, kind, title, month, file_path, notes, created_at, clients(hotel_name)").not("client_id", "in", demoIn())
-        .order("created_at", { ascending: false })
-        .limit(30);
-      if (error) throw error;
-      return data as unknown as GbpReport[];
-    },
-  });
-
   const { data: targetsMissing = [] } = useTargetsMissing(isManager);
 
   const lifetime = (ch: string) => {
@@ -373,20 +323,35 @@ function Dashboard() {
     (r) => !r.submitted_at && r.due_date && isOverdue(r.due_date),
   ).length;
   const bottom3 = hotelScores(approvedScores, lastMonth).slice(0, 3);
+  const firstName = profile?.full_name?.trim().split(/\s+/)[0] ?? "there";
+  const dashboardAction = isBD ? (
+    <Button asChild size="sm" variant="key">
+      <Link to="/clients/new" search={{}}>Onboard a hotel <ArrowRight className="ml-2 h-4 w-4" /></Link>
+    </Button>
+  ) : null;
 
   return (
-    <div className="space-y-8">
-      <PageHeader
-        title={`Welcome back, ${profile?.full_name?.split(" ")[0] ?? "there"}`}
-        description={`Portfolio performance for ${monthLabel(month)}.`}
-        actions={
-          isBD ? (
-            <Button asChild size="sm">
-              <Link to="/clients/new" search={{}}>Onboard a hotel</Link>
-            </Button>
-          ) : null
-        }
-      />
+    <div className="space-y-4">
+      {isPipelineStaff && !isManager && myCodesLoading ? (
+        <div aria-label="Loading pipeline dashboard image" className="h-[250px] animate-pulse rounded-2xl border border-gold/20 bg-[#13263c]" />
+      ) : isPipelineStaff && !isManager && myCodes[0] ? (
+        <PipelineDashboardHero code={myCodes[0]} greeting={`Welcome back, ${firstName}`} period={monthLabel(month)} action={dashboardAction} />
+      ) : (
+        <section aria-label="Portfolio dashboard artwork" className="relative isolate min-h-[190px] overflow-hidden rounded-2xl border border-gold/30 bg-[#0b1b33] text-white shadow-sm sm:min-h-[205px] lg:min-h-[215px]">
+          <img src="/images/alcor-resort-dashboard-hero.webp" alt="" aria-hidden="true" loading="eager" fetchPriority="high" decoding="async" className="absolute inset-0 -z-20 h-full w-full object-cover object-center" />
+          <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#08172b]/95 via-[#0b1b33]/75 to-[#0b1b33]/10" />
+          <div className="flex min-h-[190px] flex-col justify-center p-4 sm:min-h-[205px] sm:p-5 lg:min-h-[215px] lg:p-6">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="rounded-full border border-gold/50 bg-black/20 px-2.5 py-0.5 text-[0.7rem] font-medium text-gold">Alcor North Star · Portfolio</span>
+              <span className="rounded-full border border-white/30 bg-black/20 px-2.5 py-0.5 text-[0.7rem] text-white/90">{monthLabel(month)}</span>
+            </div>
+            <p className="mt-2 text-sm font-medium text-white/85">Welcome back, {firstName}</p>
+            <h2 className="mt-0.5 max-w-2xl font-display text-xl font-semibold leading-tight text-white sm:text-2xl">Portfolio performance</h2>
+            <p className="mt-1 max-w-xl text-xs leading-relaxed text-white/85 sm:text-sm">A portfolio-wide view of hotel performance, team activity and what needs attention.</p>
+            {dashboardAction ? <div className="mt-2 flex flex-wrap gap-2">{dashboardAction}</div> : null}
+          </div>
+        </section>
+      )}
 
       <AlertStack
         title="Needs you now"
@@ -394,7 +359,14 @@ function Dashboard() {
         count={[pendingApproval.length, openQuestions.length, openActionCount, targetsMissing.length].reduce((a, b) => a + b, 0)}
         emptyText="Nothing is waiting on you."
         items={([
-          isManager ? { id: "approval", title: `Awaiting approval · ${int(pendingApproval.length)}`, body: "Submitted monthly reports to approve", to: "/reports" } : null,
+          isManager ? {
+            id: "approval",
+            title: `Awaiting approval · ${int(pendingApproval.length)}`,
+            body: "Submitted monthly reports to approve",
+            to: pendingApproval.length === 1 && pendingApproval[0]
+              ? `/reports/${pendingApproval[0].id}`
+              : `/reports?month=${lastMonth}&status=pending`,
+          } : null,
           { id: "questions", title: `Client questions · ${int(openQuestions.length)}`, body: "Hotel questions awaiting an answer", to: "/questions" },
           { id: "actions", title: `Open actions · ${int(openActionCount)}`, body: "Issues without a resolution", to: "/actions" },
           isManager ? { id: "targets", title: `Targets missing · ${int(targetsMissing.length)}`, body: targetsMissing.length ? `${monthLabel(month)}: ${targetsMissing.slice(0, 4).map((t) => t.hotel).join(", ")}${targetsMissing.length > 4 ? "…" : ""}` : `All set for ${monthLabel(month)}`, to: "/targets" } : null,
@@ -402,15 +374,8 @@ function Dashboard() {
         ].filter(Boolean) as AlertItem[])}
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-label text-muted-foreground">Period for the marketing block below. Ads charts show the last 52 weeks.</p>
-        <SegmentedPill
-          ariaLabel="Dashboard period"
-          value={period}
-          onChange={(v) => setPeriod(v as typeof period)}
-          items={[{ value: "month", label: "Month" }, { value: "quarter", label: "Quarter" }, { value: "year", label: "Year" }]}
-        />
-      </div>
+      {isPipelineStaff && !isManager && myCodes[0] ? <PipelineRecurringChecklist code={myCodes[0]} /> : null}
+      {isBD && !(isPipelineStaff && !isManager && myCodes[0] === "business_development") ? <PipelineRecurringChecklist code="business_development" /> : null}
 
       <div className="grid gap-4 lg:grid-cols-3">
         <MetricCard
@@ -426,8 +391,6 @@ function Dashboard() {
         />
         <MetricCard label="Active hotels" value={activeClientIds.size} footer="With an open launch" />
       </div>
-
-      {isManager || isBD ? <MarketingPerformance granularity={period} /> : marketingOnly ? <MarketingPerformance only={marketingOnly} granularity={period} /> : null}
 
       {isBD ? <PlanCommissionList /> : null}
       {isBD ? <BdTargetsPanel isManager={isManager} /> : null}

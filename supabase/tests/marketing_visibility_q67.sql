@@ -17,7 +17,7 @@ BEGIN
 
     SELECT count(DISTINCT f.client_pipeline_id) FILTER (WHERE f.source='localo'),
            count(DISTINCT f.client_pipeline_id) FILTER (WHERE f.source='metricool'),
-           count(DISTINCT (f.client_pipeline_id, f.source, f.month))
+           count(DISTINCT (f.client_pipeline_id, f.source, f.month)) FILTER (WHERE f.source IN ('localo','metricool'))
       INTO exp_g, exp_s, exp_m
       FROM kpi_fetched_values f JOIN client_pipelines cp ON cp.id = f.client_pipeline_id
      WHERE has_role(uid,'admin') OR has_role(uid,'management') OR has_role(uid,'bd_manager')
@@ -30,12 +30,12 @@ BEGIN
     EXECUTE 'SET LOCAL ROLE authenticated';
     SELECT count(DISTINCT client_pipeline_id) FILTER (WHERE source='localo'),
            count(DISTINCT client_pipeline_id) FILTER (WHERE source='metricool'),
-           count(DISTINCT (client_pipeline_id, source, month)), count(*) FILTER (WHERE status <> 'approved')
+           count(DISTINCT (client_pipeline_id, source, month)) FILTER (WHERE source IN ('localo','metricool')), count(*) FILTER (WHERE status <> 'approved')
       INTO raw_g, raw_s, raw_m, raw_un FROM kpi_fetched_values;
     -- QA L3: summaries ignore months stored before they ended (is_partial); compare them with the complete rows.
     SELECT count(DISTINCT client_pipeline_id) FILTER (WHERE source='localo'),
            count(DISTINCT client_pipeline_id) FILTER (WHERE source='metricool'),
-           count(DISTINCT (client_pipeline_id, source, month))
+           count(DISTINCT (client_pipeline_id, source, month)) FILTER (WHERE source IN ('localo','metricool'))
       INTO cg, cs, cm FROM kpi_fetched_values WHERE NOT is_partial;
     SELECT count(DISTINCT client_pipeline_id) FILTER (WHERE s='localo'),
            count(DISTINCT client_pipeline_id) FILTER (WHERE s='metricool'),

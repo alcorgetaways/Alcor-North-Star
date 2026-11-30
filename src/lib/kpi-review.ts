@@ -24,8 +24,15 @@ export function canReviewFetched(month: string, at: Date) {
 export function fetchedRowOpen(row: { month: string; is_partial?: boolean | null }, at: Date) {
   return !row.is_partial && canReviewFetched(row.month, at);
 }
+/** Pipeline heads can correct any completed, unapproved Localo fetch; corrections feed the live dashboard immediately. */
+export function fetchedCorrectionOpen(row: { month: string; is_partial?: boolean | null }, at: Date) {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit" }).formatToParts(at);
+  const year = parts.find((p) => p.type === "year")?.value;
+  const month = parts.find((p) => p.type === "month")?.value;
+  return !row.is_partial && Boolean(year && month) && row.month < `${year}-${month}-01`;
+}
 /** Query-key prefixes shared by every fetched-data view; invalidate all after any review action. */
-export const FETCHED_QUERY_PREFIXES = [["fetched-kpis"], ["fetched-source"]] as const;
+export const FETCHED_QUERY_PREFIXES = [["fetched-kpis"], ["fetched-source"], ["perf-profiles"], ["perf-ranks"]] as const;
 export const FETCHED_STATUS_LABEL: Record<string, string> = { fetched: "Fetched", confirmed: "Reviewed", approved: "Approved" };
 /** "Before Alcor" when the month is earlier than the pipeline start; internal clients never get the label. */
 export function alcorPeriod(month: string, start: string | null | undefined, internal: boolean): "Before Alcor" | "Alcor" | null {

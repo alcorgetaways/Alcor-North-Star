@@ -19,6 +19,8 @@ import { Route as AuthenticatedAccessRouteImport } from './routes/_authenticated
 import { Route as AuthenticatedActionsRouteImport } from './routes/_authenticated/actions'
 import { Route as AuthenticatedActivationRequestsRouteImport } from './routes/_authenticated/activation-requests'
 import { Route as AuthenticatedActivitySettingsRouteImport } from './routes/_authenticated/activity-settings'
+import { Route as AuthenticatedAttendanceRouteImport } from './routes/_authenticated/attendance'
+import { Route as AuthenticatedCashFlowRouteImport } from './routes/_authenticated/cash-flow'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedDataSyncRouteImport } from './routes/_authenticated/data-sync'
 import { Route as AuthenticatedFinanceRouteImport } from './routes/_authenticated/finance'
@@ -28,6 +30,7 @@ import { Route as AuthenticatedHrRouteImport } from './routes/_authenticated/hr'
 import { Route as AuthenticatedKpiProgressRouteImport } from './routes/_authenticated/kpi-progress'
 import { Route as AuthenticatedKpisRouteImport } from './routes/_authenticated/kpis'
 import { Route as AuthenticatedLaunchOverviewRouteImport } from './routes/_authenticated/launch-overview'
+import { Route as AuthenticatedMyAccountRouteImport } from './routes/_authenticated/my-account'
 import { Route as AuthenticatedMyGrowthRouteImport } from './routes/_authenticated/my-growth'
 import { Route as AuthenticatedMyLaunchRouteImport } from './routes/_authenticated/my-launch'
 import { Route as AuthenticatedMyPerformanceRouteImport } from './routes/_authenticated/my-performance'
@@ -46,6 +49,7 @@ import { Route as AuthenticatedScorecardRouteImport } from './routes/_authentica
 import { Route as AuthenticatedSocialRouteImport } from './routes/_authenticated/social'
 import { Route as AuthenticatedStyleguideRouteImport } from './routes/_authenticated/styleguide'
 import { Route as AuthenticatedTargetsRouteImport } from './routes/_authenticated/targets'
+import { Route as AuthenticatedTasksRouteImport } from './routes/_authenticated/tasks'
 import { Route as AuthenticatedTeamRouteImport } from './routes/_authenticated/team'
 import { Route as AuthenticatedWeeklyRouteImport } from './routes/_authenticated/weekly'
 import { Route as AuthenticatedClientsIndexRouteImport } from './routes/_authenticated/clients.index'
@@ -111,6 +115,16 @@ const AuthenticatedActivitySettingsRoute =
     path: '/activity-settings',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedAttendanceRoute = AuthenticatedAttendanceRouteImport.update({
+  id: '/attendance',
+  path: '/attendance',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedCashFlowRoute = AuthenticatedCashFlowRouteImport.update({
+  id: '/cash-flow',
+  path: '/cash-flow',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
@@ -158,6 +172,11 @@ const AuthenticatedLaunchOverviewRoute =
     path: '/launch-overview',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedMyAccountRoute = AuthenticatedMyAccountRouteImport.update({
+  id: '/my-account',
+  path: '/my-account',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedMyGrowthRoute = AuthenticatedMyGrowthRouteImport.update({
   id: '/my-growth',
   path: '/my-growth',
@@ -253,6 +272,11 @@ const AuthenticatedTargetsRoute = AuthenticatedTargetsRouteImport.update({
   path: '/targets',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedTasksRoute = AuthenticatedTasksRouteImport.update({
+  id: '/tasks',
+  path: '/tasks',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedTeamRoute = AuthenticatedTeamRouteImport.update({
   id: '/team',
   path: '/team',
@@ -339,6 +363,8 @@ export interface FileRoutesByFullPath {
   '/actions': typeof AuthenticatedActionsRoute
   '/activation-requests': typeof AuthenticatedActivationRequestsRoute
   '/activity-settings': typeof AuthenticatedActivitySettingsRoute
+  '/attendance': typeof AuthenticatedAttendanceRoute
+  '/cash-flow': typeof AuthenticatedCashFlowRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/data-sync': typeof AuthenticatedDataSyncRoute
   '/finance': typeof AuthenticatedFinanceRoute
@@ -348,6 +374,7 @@ export interface FileRoutesByFullPath {
   '/kpi-progress': typeof AuthenticatedKpiProgressRoute
   '/kpis': typeof AuthenticatedKpisRoute
   '/launch-overview': typeof AuthenticatedLaunchOverviewRoute
+  '/my-account': typeof AuthenticatedMyAccountRoute
   '/my-growth': typeof AuthenticatedMyGrowthRoute
   '/my-launch': typeof AuthenticatedMyLaunchRoute
   '/my-performance': typeof AuthenticatedMyPerformanceRoute
@@ -366,6 +393,7 @@ export interface FileRoutesByFullPath {
   '/social': typeof AuthenticatedSocialRoute
   '/styleguide': typeof AuthenticatedStyleguideRoute
   '/targets': typeof AuthenticatedTargetsRoute
+  '/tasks': typeof AuthenticatedTasksRoute
   '/team': typeof AuthenticatedTeamRoute
   '/weekly': typeof AuthenticatedWeeklyRoute
   '/clients/$clientId': typeof AuthenticatedClientsClientIdRoute
@@ -390,6 +418,8 @@ export interface FileRoutesByTo {
   '/actions': typeof AuthenticatedActionsRoute
   '/activation-requests': typeof AuthenticatedActivationRequestsRoute
   '/activity-settings': typeof AuthenticatedActivitySettingsRoute
+  '/attendance': typeof AuthenticatedAttendanceRoute
+  '/cash-flow': typeof AuthenticatedCashFlowRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/data-sync': typeof AuthenticatedDataSyncRoute
   '/finance': typeof AuthenticatedFinanceRoute
@@ -399,6 +429,7 @@ export interface FileRoutesByTo {
   '/kpi-progress': typeof AuthenticatedKpiProgressRoute
   '/kpis': typeof AuthenticatedKpisRoute
   '/launch-overview': typeof AuthenticatedLaunchOverviewRoute
+  '/my-account': typeof AuthenticatedMyAccountRoute
   '/my-growth': typeof AuthenticatedMyGrowthRoute
   '/my-launch': typeof AuthenticatedMyLaunchRoute
   '/my-performance': typeof AuthenticatedMyPerformanceRoute
@@ -417,6 +448,7 @@ export interface FileRoutesByTo {
   '/social': typeof AuthenticatedSocialRoute
   '/styleguide': typeof AuthenticatedStyleguideRoute
   '/targets': typeof AuthenticatedTargetsRoute
+  '/tasks': typeof AuthenticatedTasksRoute
   '/team': typeof AuthenticatedTeamRoute
   '/weekly': typeof AuthenticatedWeeklyRoute
   '/clients/$clientId': typeof AuthenticatedClientsClientIdRoute
@@ -443,6 +475,8 @@ export interface FileRoutesById {
   '/_authenticated/actions': typeof AuthenticatedActionsRoute
   '/_authenticated/activation-requests': typeof AuthenticatedActivationRequestsRoute
   '/_authenticated/activity-settings': typeof AuthenticatedActivitySettingsRoute
+  '/_authenticated/attendance': typeof AuthenticatedAttendanceRoute
+  '/_authenticated/cash-flow': typeof AuthenticatedCashFlowRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/data-sync': typeof AuthenticatedDataSyncRoute
   '/_authenticated/finance': typeof AuthenticatedFinanceRoute
@@ -452,6 +486,7 @@ export interface FileRoutesById {
   '/_authenticated/kpi-progress': typeof AuthenticatedKpiProgressRoute
   '/_authenticated/kpis': typeof AuthenticatedKpisRoute
   '/_authenticated/launch-overview': typeof AuthenticatedLaunchOverviewRoute
+  '/_authenticated/my-account': typeof AuthenticatedMyAccountRoute
   '/_authenticated/my-growth': typeof AuthenticatedMyGrowthRoute
   '/_authenticated/my-launch': typeof AuthenticatedMyLaunchRoute
   '/_authenticated/my-performance': typeof AuthenticatedMyPerformanceRoute
@@ -470,6 +505,7 @@ export interface FileRoutesById {
   '/_authenticated/social': typeof AuthenticatedSocialRoute
   '/_authenticated/styleguide': typeof AuthenticatedStyleguideRoute
   '/_authenticated/targets': typeof AuthenticatedTargetsRoute
+  '/_authenticated/tasks': typeof AuthenticatedTasksRoute
   '/_authenticated/team': typeof AuthenticatedTeamRoute
   '/_authenticated/weekly': typeof AuthenticatedWeeklyRoute
   '/_authenticated/clients/$clientId': typeof AuthenticatedClientsClientIdRoute
@@ -496,6 +532,8 @@ export interface FileRouteTypes {
     | '/actions'
     | '/activation-requests'
     | '/activity-settings'
+    | '/attendance'
+    | '/cash-flow'
     | '/dashboard'
     | '/data-sync'
     | '/finance'
@@ -505,6 +543,7 @@ export interface FileRouteTypes {
     | '/kpi-progress'
     | '/kpis'
     | '/launch-overview'
+    | '/my-account'
     | '/my-growth'
     | '/my-launch'
     | '/my-performance'
@@ -523,6 +562,7 @@ export interface FileRouteTypes {
     | '/social'
     | '/styleguide'
     | '/targets'
+    | '/tasks'
     | '/team'
     | '/weekly'
     | '/clients/$clientId'
@@ -547,6 +587,8 @@ export interface FileRouteTypes {
     | '/actions'
     | '/activation-requests'
     | '/activity-settings'
+    | '/attendance'
+    | '/cash-flow'
     | '/dashboard'
     | '/data-sync'
     | '/finance'
@@ -556,6 +598,7 @@ export interface FileRouteTypes {
     | '/kpi-progress'
     | '/kpis'
     | '/launch-overview'
+    | '/my-account'
     | '/my-growth'
     | '/my-launch'
     | '/my-performance'
@@ -574,6 +617,7 @@ export interface FileRouteTypes {
     | '/social'
     | '/styleguide'
     | '/targets'
+    | '/tasks'
     | '/team'
     | '/weekly'
     | '/clients/$clientId'
@@ -599,6 +643,8 @@ export interface FileRouteTypes {
     | '/_authenticated/actions'
     | '/_authenticated/activation-requests'
     | '/_authenticated/activity-settings'
+    | '/_authenticated/attendance'
+    | '/_authenticated/cash-flow'
     | '/_authenticated/dashboard'
     | '/_authenticated/data-sync'
     | '/_authenticated/finance'
@@ -608,6 +654,7 @@ export interface FileRouteTypes {
     | '/_authenticated/kpi-progress'
     | '/_authenticated/kpis'
     | '/_authenticated/launch-overview'
+    | '/_authenticated/my-account'
     | '/_authenticated/my-growth'
     | '/_authenticated/my-launch'
     | '/_authenticated/my-performance'
@@ -626,6 +673,7 @@ export interface FileRouteTypes {
     | '/_authenticated/social'
     | '/_authenticated/styleguide'
     | '/_authenticated/targets'
+    | '/_authenticated/tasks'
     | '/_authenticated/team'
     | '/_authenticated/weekly'
     | '/_authenticated/clients/$clientId'
@@ -725,6 +773,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedActivitySettingsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/attendance': {
+      id: '/_authenticated/attendance'
+      path: '/attendance'
+      fullPath: '/attendance'
+      preLoaderRoute: typeof AuthenticatedAttendanceRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/cash-flow': {
+      id: '/_authenticated/cash-flow'
+      path: '/cash-flow'
+      fullPath: '/cash-flow'
+      preLoaderRoute: typeof AuthenticatedCashFlowRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/dashboard': {
       id: '/_authenticated/dashboard'
       path: '/dashboard'
@@ -786,6 +848,13 @@ declare module '@tanstack/react-router' {
       path: '/launch-overview'
       fullPath: '/launch-overview'
       preLoaderRoute: typeof AuthenticatedLaunchOverviewRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/my-account': {
+      id: '/_authenticated/my-account'
+      path: '/my-account'
+      fullPath: '/my-account'
+      preLoaderRoute: typeof AuthenticatedMyAccountRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/my-growth': {
@@ -914,6 +983,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedTargetsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/tasks': {
+      id: '/_authenticated/tasks'
+      path: '/tasks'
+      fullPath: '/tasks'
+      preLoaderRoute: typeof AuthenticatedTasksRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/team': {
       id: '/_authenticated/team'
       path: '/team'
@@ -1013,6 +1089,8 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedActionsRoute: typeof AuthenticatedActionsRoute
   AuthenticatedActivationRequestsRoute: typeof AuthenticatedActivationRequestsRoute
   AuthenticatedActivitySettingsRoute: typeof AuthenticatedActivitySettingsRoute
+  AuthenticatedAttendanceRoute: typeof AuthenticatedAttendanceRoute
+  AuthenticatedCashFlowRoute: typeof AuthenticatedCashFlowRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedDataSyncRoute: typeof AuthenticatedDataSyncRoute
   AuthenticatedFinanceRoute: typeof AuthenticatedFinanceRoute
@@ -1022,6 +1100,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedKpiProgressRoute: typeof AuthenticatedKpiProgressRoute
   AuthenticatedKpisRoute: typeof AuthenticatedKpisRoute
   AuthenticatedLaunchOverviewRoute: typeof AuthenticatedLaunchOverviewRoute
+  AuthenticatedMyAccountRoute: typeof AuthenticatedMyAccountRoute
   AuthenticatedMyGrowthRoute: typeof AuthenticatedMyGrowthRoute
   AuthenticatedMyLaunchRoute: typeof AuthenticatedMyLaunchRoute
   AuthenticatedMyPerformanceRoute: typeof AuthenticatedMyPerformanceRoute
@@ -1040,6 +1119,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedSocialRoute: typeof AuthenticatedSocialRoute
   AuthenticatedStyleguideRoute: typeof AuthenticatedStyleguideRoute
   AuthenticatedTargetsRoute: typeof AuthenticatedTargetsRoute
+  AuthenticatedTasksRoute: typeof AuthenticatedTasksRoute
   AuthenticatedTeamRoute: typeof AuthenticatedTeamRoute
   AuthenticatedWeeklyRoute: typeof AuthenticatedWeeklyRoute
   AuthenticatedClientsClientIdRoute: typeof AuthenticatedClientsClientIdRoute
@@ -1057,6 +1137,8 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedActionsRoute: AuthenticatedActionsRoute,
   AuthenticatedActivationRequestsRoute: AuthenticatedActivationRequestsRoute,
   AuthenticatedActivitySettingsRoute: AuthenticatedActivitySettingsRoute,
+  AuthenticatedAttendanceRoute: AuthenticatedAttendanceRoute,
+  AuthenticatedCashFlowRoute: AuthenticatedCashFlowRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedDataSyncRoute: AuthenticatedDataSyncRoute,
   AuthenticatedFinanceRoute: AuthenticatedFinanceRoute,
@@ -1066,6 +1148,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedKpiProgressRoute: AuthenticatedKpiProgressRoute,
   AuthenticatedKpisRoute: AuthenticatedKpisRoute,
   AuthenticatedLaunchOverviewRoute: AuthenticatedLaunchOverviewRoute,
+  AuthenticatedMyAccountRoute: AuthenticatedMyAccountRoute,
   AuthenticatedMyGrowthRoute: AuthenticatedMyGrowthRoute,
   AuthenticatedMyLaunchRoute: AuthenticatedMyLaunchRoute,
   AuthenticatedMyPerformanceRoute: AuthenticatedMyPerformanceRoute,
@@ -1084,6 +1167,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedSocialRoute: AuthenticatedSocialRoute,
   AuthenticatedStyleguideRoute: AuthenticatedStyleguideRoute,
   AuthenticatedTargetsRoute: AuthenticatedTargetsRoute,
+  AuthenticatedTasksRoute: AuthenticatedTasksRoute,
   AuthenticatedTeamRoute: AuthenticatedTeamRoute,
   AuthenticatedWeeklyRoute: AuthenticatedWeeklyRoute,
   AuthenticatedClientsClientIdRoute: AuthenticatedClientsClientIdRoute,

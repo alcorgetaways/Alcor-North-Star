@@ -1,5 +1,10 @@
 type Post = Record<string, unknown>;
 const object = (v: unknown): Post => v && typeof v === "object" && !Array.isArray(v) ? v as Post : {};
+const metricNumber = (row: Post, key: string) => {
+  const nested = object(row["metrics"]);
+  const value = row[key] ?? row[key.toUpperCase()] ?? nested[key] ?? nested[key.toUpperCase()];
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+};
 
 /**
  * Count one network's rows from the brand-summary publication list.
@@ -35,8 +40,18 @@ export function metricoolFormatValues(lists: Record<string, Post[] | null>): Rec
     const rows = lists[path];
     if (!rows) continue;
     values[`${platform}.${format}`] = rows.length;
-    const sum = (key: string) => rows.length && rows.every((r) => typeof r[key] === "number") ? rows.reduce((a, r) => a + Number(r[key]), 0) : null;
+    const sum = (key: string) => {
+      const items = rows.map((row) => metricNumber(row, key));
+      return items.length && items.every((value): value is number => value != null)
+        ? items.reduce((a, value) => a + value, 0)
+        : null;
+    };
+    const engagement = rows.map((row) => metricNumber(row, "engagement"));
+    if (engagement.length && engagement.every((value): value is number => value != null)) {
+      values[`${platform}.${format}_engagement`] = engagement.reduce((sum, value) => sum + value, 0) / engagement.length;
+    }
     values[`${platform}.${format}_views`] = sum(viewKey);
+    values[`${platform}.${format}_impressions`] = sum("impressions");
     values[`${platform}.${format}_interactions`] = sum("interactions");
   }
   // Pinterest pins carry flat fields (impressions/saves/pinClicks/outboundClicks), not a metrics map.
@@ -45,8 +60,13 @@ export function metricoolFormatValues(lists: Record<string, Post[] | null>): Rec
     values["pinterest.posts"] = pins.length;
     const pinSum = (key: string) => pins.length && pins.every((r) => typeof r[key] === "number") ? pins.reduce((a, r) => a + Number(r[key]), 0) : null;
     values["pinterest.posts_views"] = pinSum("impressions");
+    values["pinterest.posts_impressions"] = pinSum("impressions");
     const parts = ["saves", "pinClicks", "outboundClicks"].map(pinSum);
     values["pinterest.posts_interactions"] = parts.every((v) => typeof v === "number") ? parts.reduce<number>((a, v) => a + Number(v), 0) : null;
+    const engagement = pins.map((row) => metricNumber(row, "engagement"));
+    if (engagement.length && engagement.every((value): value is number => value != null)) {
+      values["pinterest.posts_engagement"] = engagement.reduce((sum, value) => sum + value, 0) / engagement.length;
+    }
   }
   for (const [platform, formats] of Object.entries({ instagram: ["posts_feed", "posts_reels", "posts_stories"], facebook: ["posts_feed", "posts_reels", "posts_stories"], linkedin: ["posts", "posts_newsletter"], pinterest: ["posts"] })) {
     const counts = formats.map((f) => values[`${platform}.${f}`]);
@@ -56,6 +76,10 @@ export function metricoolFormatValues(lists: Record<string, Post[] | null>): Rec
     if (views.every((v) => typeof v === "number")) {
       values[`${platform}.publication_views`] = views.reduce<number>((a, v) => a + Number(v), 0);
       values[`${platform}.content_views`] = values[`${platform}.publication_views`] ?? null;
+    }
+    const interactions = formats.map((f) => values[`${platform}.${f}_interactions`]);
+    if (interactions.every((v) => typeof v === "number")) {
+      values[`${platform}.interactions`] = interactions.reduce<number>((a, v) => a + Number(v), 0);
     }
   }
   return values;

@@ -1,6 +1,8 @@
 export const GBP_METRICS = [
-  { key: "posts", label: "Posts done" },
-  { key: "photos", label: "Pictures uploaded" },
+  { key: "posts", label: "Posts published" },
+  { key: "photos", label: "Photos published" },
+  { key: "review_responses", label: "Review responses" },
+  { key: "citation_updates", label: "Citation updates" },
   { key: "five_star_reviews", label: "5-star reviews (total)" },
   { key: "profile_interactions", label: "Profile interactions" },
   { key: "chat_clicks", label: "Chat clicks" },
@@ -18,6 +20,8 @@ export type GbpEntry = {
   month: string;
   posts: number;
   photos: number;
+  review_responses?: number | null;
+  citation_updates?: number | null;
   five_star_reviews: number;
   profile_interactions?: number | null;
   chat_clicks: number;

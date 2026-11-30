@@ -143,7 +143,9 @@ export function QuestionsPanel({
     <section className="card-surface">
       <div className="flex items-center gap-2 border-b border-border/70 px-5 py-4">
         <MessageCircleQuestion className="h-4 w-4 text-gold" />
-        <h2 className="text-section-title font-semibold">Questions & answers</h2>
+        <h2 className="text-section-title font-semibold">
+          Questions & answers{pipelines.length === 1 && pipelines[0]?.name ? ` · ${pipelines[0].name}` : ""}
+        </h2>
         <span className="ml-auto text-xs text-muted-foreground">
           {questions.filter((q) => q.status === "open").length} open
         </span>
@@ -175,7 +177,11 @@ export function QuestionsPanel({
             onChange={(e) => setSubject(e.target.value)}
           />
           <Textarea
-            placeholder="Ask your pipeline manager anything about this service."
+            placeholder={
+                      pipelines.length === 1 && pipelines[0]?.name
+                      ? `Ask your ${pipelines[0].name} team anything about this service.`
+                      : "Ask your pipeline manager anything about this service."
+                        }
             value={body}
             rows={3}
             onChange={(e) => setBody(e.target.value)}
@@ -279,5 +285,14 @@ export function OwnerQuestionsPanel({ clientId, onlyCodes }: { clientId: string;
     },
   });
   const options = questionPipelineOptions(rows, PIPELINE_TITLES, onlyCodes);
-  return <QuestionsPanel key={options.map((o) => o.id).join(",")} clientId={clientId} pipelines={options} canAsk />;
+  const singlePipelineId = options.length === 1 ? options[0]?.id : undefined;
+  return (
+    <QuestionsPanel
+     key={options.map((o) => o.id).join(",")}
+     clientId={clientId}
+     pipelines={options}
+     pipelineId={singlePipelineId}
+     canAsk
+   />
+  );
 }

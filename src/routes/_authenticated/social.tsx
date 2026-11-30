@@ -1,10 +1,11 @@
 import { ConfirmButton } from "@/components/ConfirmButton";
+import { PipelineDashboardArtwork } from "@/components/PipelineDashboardArtwork";
+import { PipelineRecurringChecklist } from "@/components/PipelineRecurringChecklist";
 import { MainKpis } from "@/components/MainKpis";
 import { parseRequiredMetrics, firstMetricError } from "@/lib/form-rules";
 import { marketingSearch } from "@/lib/property-filter";
 import { MonthlyActivityPlans } from "@/components/MonthlyActivityPlans";
 import { SegmentedPill } from "@/components/SegmentedPill";
-import { PipelineBaselines } from "@/components/PipelineBaselines";
 import { FetchedSourcePanel, useFetchedRows, sumByMonth } from "@/components/FetchedSourcePanel";
 import { demoIn } from "@/lib/demo";
 import { useEffect, useState } from "react";
@@ -57,6 +58,7 @@ export const Route = createFileRoute("/_authenticated/social")({
 
 function SocialPage() {
   const { tab } = Route.useSearch();
+  const { roles } = useAuth();
   return (
     <PerformanceTabs
       tab={tab ?? "performance"}
@@ -64,6 +66,7 @@ function SocialPage() {
       title="Social Performance"
       description="Posts per platform from Metricool across every social client. Staff see all fetched months; hotels see approved months only."
       entry={<SocialKpis />}
+      hideEntry={roles.includes("bd_manager")}
     />
   );
 }
@@ -202,6 +205,9 @@ function SocialKpis() {
         title="Social Media KPIs"
         description="Log posts, followers, content views and profile views each month for Instagram, Facebook, YouTube and LinkedIn. Saved numbers appear on the management and client dashboards with month-on-month change."
       />
+
+      <PipelineDashboardArtwork code="social_media" />
+      <PipelineRecurringChecklist code="social_media" />
 
       {assignments.length === 0 ? (
         <EmptyState
@@ -363,7 +369,6 @@ function SocialKpis() {
         </>
       )}
       <MonthlyActivityPlans code="social_media" />
-      <PipelineBaselines code="social_media" pipelineId={clientPipelineId || undefined} />
     </div>
   );
 }

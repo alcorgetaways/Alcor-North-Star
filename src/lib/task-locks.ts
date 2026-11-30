@@ -14,3 +14,17 @@ export function isGateLocked(
   if (rows instanceof Map) return Boolean(rows.get(taskId));
   return Boolean(rows.find((r) => r.task_id === taskId)?.locked);
 }
+
+export function gateLockMessage(code: string): string {
+  return isCoreGateTask(code)
+    ? "Locked: waiting for Day 0 and Gate A"
+    : "Locked: waiting for Gate A";
+}
+
+export function canOverrideGateLock(code: string): boolean {
+  return !isCoreGateTask(code);
+}
+
+function isCoreGateTask(code: string): boolean {
+  return code === "AM.10" || code === "BD.06";
+}

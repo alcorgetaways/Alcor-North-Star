@@ -245,3 +245,47 @@ export function rankGrowth<T>(items: Array<T & { cur: number | null; prev: numbe
     .map((r) => ({ ...r, growth: pctChange(r.cur, r.prev)! }))
     .sort((a, b) => b.growth - a.growth);
 }
+
+export type OwnerSourceHistory = Array<{
+  client_pipeline_id: string;
+  start_date: string | null;
+  months: Array<{ month: string; mapping_id: string | null; values: Record<string, number | null> }>;
+}>;
+
+/** Keep mapping boundaries for review deltas; verified monthly subscriber flows are never differenced again. */
+export function ownerSourceProfiles(history: OwnerSourceHistory, source: "localo" | "metricool", last = lastCompleteMonth()): MonthValues[][] {
+  const groups = new Map<string, MonthValues[]>();
+  for (const pipeline of history) for (const row of pipeline.months) {
+    const id = `${pipeline.client_pipeline_id}:${row.mapping_id ?? "legacy"}`;
+    const values: Record<string, number> = {};
+    for (const [key, value] of Object.entries(row.values)) {
+      if (value != null && Number.isFinite(value)) values[key] = value;
+    }
+    if (source === "metricool") {
+      for (const key of Object.keys(values)) {
+        const channel = key.split(".")[0];
+        if (!channel) continue;
+        for (const [current, legacy] of [["new_subscribers", "new_followers"], ["interactions", "engagement"]] as const) {
+          if (values[`${channel}.${current}`] == null && values[`${channel}.${legacy}`] != null) {
+            values[`${channel}.${current}`] = values[`${channel}.${legacy}`] ?? 0;
+          }
+        }
+      }
+      for (const [suffix, total] of [["posts", "posts_total"], ["content_views", "content_views_total"], ["interactions", "interactions_total"], ["new_subscribers", "new_subscribers_total"]] as const) {
+        const parts = Object.entries(values).filter(([key]) => key.endsWith(`.${suffix}`));
+        if (parts.length) values[total] = parts.reduce((sum, [, value]) => sum + value, 0);
+      }
+    }
+    const rows = groups.get(id) ?? [];
+    rows.push({ month: row.month.slice(0, 7) + "-01", values, ranks: {}, approved: true });
+    groups.set(id, rows);
+  }
+  // Keep cumulative endpoints even during leading untracked flow months, without displaying those flows as zero.
+  return [...groups.values()].map((rows) => {
+    const tracked = trackedOnly(rows, last, source === "localo");
+    const untracked = new Set(tracked.untracked);
+    return rows.filter((row) => row.month <= last).map((row) => untracked.has(row.month)
+      ? { ...row, values: Object.fromEntries(Object.entries(row.values).filter(([key]) => CUMULATIVE.has(key))) }
+      : row);
+  });
+}

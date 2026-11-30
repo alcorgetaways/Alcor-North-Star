@@ -1,0 +1,3 @@
+CREATE OR REPLACE FUNCTION public._q80_run_queue_test(_script text) RETURNS text LANGUAGE plpgsql SECURITY INVOKER SET search_path TO 'public' AS $$ BEGIN EXECUTE _script; RETURN 'FAIL suite did not roll back'; EXCEPTION WHEN OTHERS THEN RETURN SQLERRM; END $$;
+REVOKE ALL ON FUNCTION public._q80_run_queue_test(text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public._q80_run_queue_test(text) TO service_role;

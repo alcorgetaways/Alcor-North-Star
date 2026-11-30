@@ -1019,7 +1019,7 @@ export function MarketingPerformance({ only, granularity }: { only?: SourceKind;
           <h2 className="font-display text-xl font-semibold">Marketing performance</h2>
           <p className="text-label text-muted-foreground">Automatic {only === "localo" ? "Localo" : only === "metricool" ? "Metricool" : "Localo and Metricool"} data, complete months only. Staff see every fetched month; hotels see approved months only.</p>
         </div>
-        <PropertyFilter options={options} singleSelect />
+        <PropertyFilter options={options} />
         {granularity === undefined ? (
           <SegmentedPill ariaLabel="Marketing period" value={gran} onChange={(v) => setGran(v as Granularity)} items={(["month", "quarter", "year"] as const).map((g) => ({ value: g, label: g.charAt(0).toUpperCase() + g.slice(1) }))} />
         ) : null}

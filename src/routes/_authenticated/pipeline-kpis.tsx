@@ -1,11 +1,13 @@
 import { AllKpis, MainKpis } from "@/components/MainKpis";
+import { PipelineDashboardArtwork } from "@/components/PipelineDashboardArtwork";
+import { PipelineRecurringChecklist } from "@/components/PipelineRecurringChecklist";
 import { Line, LineChart, ResponsiveContainer } from "recharts";
 import { DEFAULT_PIPELINE_CODE } from "@/lib/access";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { parseMetrics, firstMetricError } from "@/lib/form-rules";
 import { MonthlyActivityPlans } from "@/components/MonthlyActivityPlans";
 import { SegmentedPill } from "@/components/SegmentedPill";
-import { PipelineBaselines } from "@/components/PipelineBaselines";
+import { FetchedSourcePanel } from "@/components/FetchedSourcePanel";
 import { demoIn } from "@/lib/demo";
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
@@ -42,6 +44,7 @@ import {
   type PipelineKpiEntry,
 } from "@/lib/pipeline-kpis";
 import { changePct } from "@/lib/social";
+import { InfluencerKpiWorkspace } from "@/components/InfluencerKpiWorkspace";
 
 export const Route = createFileRoute("/_authenticated/pipeline-kpis")({
   validateSearch: (s: Record<string, unknown>) => ({ code: String(s["code"] ?? DEFAULT_PIPELINE_CODE) }),
@@ -61,6 +64,7 @@ export const Route = createFileRoute("/_authenticated/pipeline-kpis")({
 type Assignment = {
   id: string;
   client_id: string;
+  start_date: string | null;
   clients: { hotel_name: string; city: string | null } | null;
 };
 
@@ -91,8 +95,9 @@ function fieldFromDef(d: Def): MetricField & { definition: string | null } {
 function PipelineKpis() {
   const { code } = Route.useSearch();
   const [month, setMonth] = useState(monthKey());
+  if (code === "influencer") return <InfluencerKpiWorkspace />;
   if (code !== "business_development" && code !== "corporate_comms") return <HotelPipelineKpis />;
-  return <div className="space-y-6"><PageHeader title={code === "business_development" ? "Business Development" : "Corporate Design and Communication"} actions={<Input type="month" aria-label="Scorecard month" className="w-44" value={month.slice(0, 7)} onChange={(e) => { if (e.target.value) setMonth(`${e.target.value}-01`); }} />} />{code === "corporate_comms" ? <CorporateHotelKpis month={month}/> : null}<DepartmentScorecards month={month} code={code} /><MonthlyActivityPlans code={code} /></div>;
+  return <div className="space-y-6"><PageHeader title={code === "business_development" ? "Business Development" : "Corporate Design and Communication"} actions={<Input type="month" aria-label="Scorecard month" className="w-44" value={month.slice(0, 7)} onChange={(e) => { if (e.target.value) setMonth(`${e.target.value}-01`); }} />} /><PipelineDashboardArtwork code={code} /><PipelineRecurringChecklist code={code} />{code === "corporate_comms" ? <CorporateHotelKpis month={month}/> : null}<DepartmentScorecards month={month} code={code} /><MonthlyActivityPlans code={code} /></div>;
 }
 
 function CorporateHotelKpis({month}:{month:string}) {
@@ -140,7 +145,7 @@ function HotelPipelineKpis() {
     queryFn: async () => {
       const q = supabase
         .from("client_pipelines")
-        .select("id, client_id, clients(hotel_name, city), pipelines!inner(name, code)").not("client_id", "in", demoIn())
+        .select("id, client_id, start_date, clients(hotel_name, city), pipelines!inner(name, code)").not("client_id", "in", demoIn())
         .eq("pipelines.code", activeCode);
       // QA-11: row-level access (can_view_pipeline: managers, pipeline members, assignments) decides the list.
       const { data, error } = await q;
@@ -254,6 +259,7 @@ function HotelPipelineKpis() {
   return (
     <div className="space-y-6">
       <PageHeader title={title} description={blurb} />
+      <PipelineDashboardArtwork code={activeCode} />
       <HelpPanel
         title={activeCode === "website_seo" ? "How Website SEO KPIs work" : "How monthly KPIs work"}
         lines={
@@ -273,7 +279,7 @@ function HotelPipelineKpis() {
         }
       />
       <MonthlyActivityPlans code={activeCode} />
-      <PipelineBaselines code={activeCode} pipelineId={clientPipelineId || undefined} />
+      <PipelineRecurringChecklist code={activeCode} />
 
       {formPipelines.length > 1 ? (
         <SegmentedPill
@@ -325,6 +331,9 @@ function HotelPipelineKpis() {
           </div>
 
           <MainKpis clientPipelineId={clientPipelineId} month={month} />
+          {selected && (activeCode === "email_marketing" || activeCode === "whatsapp") ? (
+            <FetchedSourcePanel cp={selected.id} source={activeCode === "email_marketing" ? "mailchimp" : "outreachable"} startDate={selected.start_date} internal={false} />
+          ) : null}
           <h2 className="text-section-title font-semibold">All KPIs</h2>
           <section className="card-surface p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">

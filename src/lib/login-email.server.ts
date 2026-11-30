@@ -10,6 +10,13 @@ const ROLE_LABEL: Record<string, string> = {
 
 type Admin = Awaited<typeof import("@/integrations/supabase/client.server")>["supabaseAdmin"];
 
+/** Filter held rows in the database BEFORE the ten-row limit; never advance or discard them. */
+export async function pendingLoginEmails(admin: Admin) {
+  const { data, error } = await admin.rpc("pending_login_emails");
+  if (error) throw new Error(`Could not read eligible login emails: ${error.message}`);
+  return data ?? [];
+}
+
 /** Pure text builder — contains only a personal one-time set-password link, never a password. */
 export function welcomeEmail(p: { name: string | null; email: string; role: string; link: string; expiresIst: string }) {
   const lines = [
@@ -30,8 +37,11 @@ export function welcomeEmail(p: { name: string | null; email: string; role: stri
   return { subject: "Welcome to Alcor North Star", body: lines.join("\n") };
 }
 
-/** Sends one login_emails row. Returns 'sent' | 'pending' (SMTP not set) | 'failed' | 'retry'. */
+/** Sends one login_emails row. Returns 'sent' | 'held' (switch off) | 'pending' (SMTP not set) | 'failed' | 'retry'. */
 export async function sendLoginEmailRow(admin: Admin, row: { id: string; user_id: string; to_address: string; attempts: number }) {
+  // Main switch, plus the owner switch for hotel-owner logins — checked in the DB before any link is made.
+  const { data: allowed, error: gateErr } = await admin.rpc("login_email_send_allowed", { _user_id: row.user_id });
+  if (gateErr || allowed !== true) return "held" as const;
   const [{ data: prof }, { data: roles }] = await Promise.all([
     admin.from("profiles").select("full_name, email").eq("id", row.user_id).maybeSingle(),
     admin.from("user_roles").select("role").eq("user_id", row.user_id),

@@ -21,16 +21,9 @@ import {
 } from "@/components/ui/select";
 
 const STATUS_FILTERS: Array<{ value: string; label: string }> = [
-  { value: "active", label: "Active launch" },
-  { value: "all", label: "All clients" },
-  { value: "draft", label: "Draft" },
-  { value: "proposed", label: "Proposed" },
-  { value: "awaiting_day0", label: "Ready to activate" },
-  { value: "on_hold", label: "On hold" },
-  { value: "completed", label: "Completed" },
-  { value: "cancelled", label: "Cancelled" },
+  { value: "active", label: "Active" },
   { value: "closed", label: "Closed" },
-  { value: "none", label: "No launch" },
+  { value: "on_hold", label: "On hold" },
 ];
 import { useTargetsMissing } from "@/lib/targets-missing";
 import { PROPERTY_TYPES } from "@/lib/constants";
@@ -56,6 +49,7 @@ function ClientsPage() {
   const [q, setQ] = useState("");
   const [statusFilter, setStatusFilter] = useState("active");
   const [typeFilter, setTypeFilter] = useState("all");
+  const [planFilter, setPlanFilter] = useState("all");
   const { isBD, isManager } = useAuth();
   const { data: missing = [] } = useTargetsMissing(isManager);
   const missingBy = new Map(missing.map((m) => [m.clientId, m.count]));
@@ -86,26 +80,38 @@ function ClientsPage() {
     },
   });
 
+  const { data: basePlans = [] } = useQuery({
+    queryKey: ["client-plan-filter-options"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("plans").select("name, sort_order").eq("active", true).order("sort_order");
+      if (error) throw error;
+      return [...new Set((data ?? []).map((p) => p.name))];
+    },
+  });
+
   const latestLaunch = (c: (typeof data)[number]) =>
     [...c.client_launches].sort((a, b) => (a.created_at < b.created_at ? 1 : -1))[0];
 
   const filtered = data
-    // Test clients stay out of every list except the explicit "All clients" view.
-    .filter((c) => statusFilter === "all" || !c.is_test)
+    .filter((c) => !c.is_test)
     .filter((c) => typeFilter === "all" || (typeFilter === "none" ? !c.property_type : c.property_type === typeFilter))
     .filter((c) =>
       `${c.hotel_name} ${c.client_code ?? ""} ${c.city ?? ""} ${c.state ?? ""}`.toLowerCase().includes(q.toLowerCase()),
     )
     .filter((c) => {
-      // All clients hides hotels whose every launch is closed; they live under Closed.
-      if (statusFilter === "all")
-        return c.client_launches.length === 0 || c.client_launches.some((l) => l.status !== "closed");
       const latest = latestLaunch(c);
-      if (statusFilter === "none") return !latest;
       if (statusFilter === "active")
-        return !!latest && (ACTIVE_LAUNCH_STATUSES as readonly string[]).includes(latest.status);
-      return latest?.status === statusFilter;
+        return !!latest && latest.status !== "on_hold" && (ACTIVE_LAUNCH_STATUSES as readonly string[]).includes(latest.status);
+      if (statusFilter === "closed") return !!latest && ["closed", "completed", "cancelled"].includes(latest.status);
+      return latest?.status === "on_hold";
+    })
+    .filter((c) => {
+      if (planFilter === "all") return true;
+      const latest = latestLaunch(c);
+      if (planFilter === "custom") return !!latest?.custom_plans;
+      return latest?.plans?.name === planFilter;
     });
+  const hasCustomPlans = data.some((c) => c.client_launches.some((l) => !!l.custom_plans));
 
   return (
     <div className="space-y-6">
@@ -126,8 +132,8 @@ function ClientsPage() {
         }
       />
 
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="relative w-full max-w-sm">
+      <div className="grid grid-cols-1 items-center gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(18rem,2fr)_minmax(9rem,0.85fr)_minmax(10rem,1fr)_minmax(10rem,0.95fr)]">
+        <div className="relative w-full min-w-0">
           <Search className="absolute top-2.5 left-3 h-4 w-4 text-muted-foreground" />
           <Input
             value={q}
@@ -137,15 +143,23 @@ function ClientsPage() {
           />
         </div>
         <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="h-9 w-48"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="h-9 w-full"><SelectValue /></SelectTrigger>
           <SelectContent>
             {STATUS_FILTERS.map((f) => (
               <SelectItem key={f.value} value={f.value}>{f.label}</SelectItem>
             ))}
           </SelectContent>
         </Select>
+        <Select value={planFilter} onValueChange={setPlanFilter}>
+          <SelectTrigger className="h-9 w-full"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All plans</SelectItem>
+            {basePlans.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}
+            {hasCustomPlans ? <SelectItem value="custom">Custom Plan</SelectItem> : null}
+          </SelectContent>
+        </Select>
         <Select value={typeFilter} onValueChange={setTypeFilter}>
-          <SelectTrigger className="h-9 w-44"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="h-9 w-full"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All property types</SelectItem>
             {PROPERTY_TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}

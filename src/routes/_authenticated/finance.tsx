@@ -243,7 +243,7 @@ function FinancePage() {
       <KpiStrip>
         <MetricCard className="col-span-2" hero label="MRR" value={data?.mrr ?? null} format={inr} tone="gold" info={<>No delta until MRR history exists. Retainers {currency(data?.mrr_retainer ?? 0)} · recurring add-ons {currency(data?.mrr_recurring_addons ?? 0)}. Excludes deposits and test hotels.</>} />
         <KpiCard label="Active launches" value={activeLaunches} icon={Building2} />
-        <KpiCard label="Deposits held" value={currency(depositsHeld)} hint="Not counted in MRR" icon={Landmark} />
+        <KpiCard label="Security amount" value={currency(depositsHeld)} hint="Recorded client deposits; not counted in MRR" icon={Landmark} />
         <KpiCard label="Clients" value={(data?.clients ?? []).filter((c) => !c.is_test).length} icon={Wallet} />
       </KpiStrip>
 
@@ -271,9 +271,9 @@ function FinancePage() {
                 ))}
               </SelectContent>
             </Select>
-            <label className="flex items-center gap-2 text-small text-muted-foreground">
+            <label className="flex min-w-[190px] flex-col gap-1 text-small text-muted-foreground">
               Payment month
-              <Input type="month" value={paymentMonth} onChange={(e) => e.target.value && setPaymentMonth(e.target.value)} className="w-40" />
+              <Input type="month" value={paymentMonth} onChange={(e) => e.target.value && setPaymentMonth(e.target.value)} className="h-9 w-full min-w-0 max-w-[200px]" />
             </label>
             <Select value={paymentStatus} onValueChange={setPaymentStatus} disabled={monthlyPaymentsQuery.isLoading || monthlyPaymentsQuery.isError}>
               <SelectTrigger className="w-44"><SelectValue placeholder="Payment status" /></SelectTrigger>

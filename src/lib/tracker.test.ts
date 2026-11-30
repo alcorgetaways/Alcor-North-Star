@@ -1,16 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { showDualTrackerBanner } from "./tracker";
 import { compareTrackerRows } from "./tracker-compare";
-
-describe("BD tracker banner", () => {
-  it("shows until 30 Nov 2026 inclusive", () => {
-    expect(showDualTrackerBanner("2026-10-23")).toBe(true);
-    expect(showDualTrackerBanner("2026-11-30")).toBe(true);
-  });
-  it("is gone from 1 Dec 2026", () => {
-    expect(showDualTrackerBanner("2026-12-01")).toBe(false);
-  });
-});
 
 describe("Compare with BD tracker", () => {
   const ns = [{

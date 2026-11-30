@@ -2,11 +2,11 @@ import { AllKpis, MainKpiCards, MainKpis } from "@/components/MainKpis";
 import { PropertyFilter, usePropertySelection } from "@/components/PropertyFilter";
 import { selectedProperties } from "@/lib/property-filter";
 import type { ReactNode } from "react";
-import { Fragment, useMemo, useState } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useMemo, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, ChevronDown, Info } from "lucide-react";
-import { Bar, CartesianGrid, Cell, ComposedChart, Legend, Line, LineChart, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, Cell, ComposedChart, Legend, Line, LineChart, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAll } from "@/lib/fetch-all";
 import { demoIn } from "@/lib/demo";
@@ -72,8 +72,8 @@ const PCT_RULE = "% change = (current − previous) ÷ previous × 100; N/A when
 export const GBP_DICTIONARY: Record<string, Def> = {
   views: { meaning: "Google impressions of the profile across Search and Maps, mobile and desktop.", source: "Localo → Google BUSINESS_IMPRESSIONS_DESKTOP_MAPS / MOBILE_MAPS / DESKTOP_SEARCH / MOBILE_SEARCH", formula: "Sum of the four impression series", agg: "Summed over the months in the period", limits: "Google may count one person on two surfaces." },
   calls: { meaning: "Taps on the Call button.", source: "Localo → CALL_CLICKS", formula: "Daily values summed", agg: "Summed", limits: "A tap is not a confirmed call or enquiry." },
-  chat_clicks: { meaning: "Profile chat actions.", source: "Localo → BUSINESS_CONVERSATIONS", formula: "Daily values summed", agg: "Summed", limits: "Not a confirmed enquiry." },
-  booking_clicks: { meaning: "Profile booking actions.", source: "Localo → BUSINESS_BOOKINGS", formula: "Daily values summed", agg: "Summed", limits: "Not confirmed booking revenue." },
+  chat_clicks: { meaning: "Profile chat actions.", source: "Localo → BUSINESS_CONVERSATIONS", formula: "Daily values summed", agg: "Summed", limits: "A zero means Localo returned 0 for this period; it does not confirm that Localo tracked chat actions correctly. Not a confirmed enquiry." },
+  booking_clicks: { meaning: "Profile booking actions.", source: "Localo → BUSINESS_BOOKINGS", formula: "Daily values summed", agg: "Summed", limits: "A zero means Localo returned 0 for this period; it does not confirm that Localo tracked booking actions correctly. Not confirmed booking revenue." },
   website_clicks: { meaning: "Clicks to the hotel website from the profile.", source: "Localo → WEBSITE_CLICKS", formula: "Daily values summed", agg: "Summed", limits: "Not a booking." },
   direction_requests: { meaning: "Requests for directions to the hotel.", source: "Localo → BUSINESS_DIRECTION_REQUESTS", formula: "Daily values summed", agg: "Summed", limits: "Not a visit." },
   interactions: { meaning: "Total profile actions.", source: "Calculated", formula: "Calls + website clicks + direction requests", agg: "Summed", limits: "Chats and bookings are not included in Localo's feed." },
@@ -139,12 +139,18 @@ function useProfiles(source: SourceKind) {
         supabase.rpc("source_profile_names", { _source: source }),
       ]);
       if (error) throw error;
-      const nameOf = new Map((names.data ?? []).map((n) => [n.mapping_id, n.external_name]));
+      // RPC adapters may return a single object for a one-row result. Normalize at the
+      // boundary so selecting a single property cannot crash the dashboard renderer.
+      const nameRows = Array.isArray(names.data) ? names.data : names.data ? [names.data] : [];
+      const profileRows = Array.isArray(data) ? data : data ? [data] : [];
+      const nameOf = new Map(nameRows.map((n) => [n.mapping_id, n.external_name]));
       const grouped = new Map<string, { cp: string; rows: MonthValues[]; fetchedAt: string | null }>();
-      for (const r of data ?? []) {
+      for (const r of profileRows) {
         const id = r.mapping_id ?? r.client_pipeline_id;
         const g = grouped.get(id) ?? { cp: r.client_pipeline_id, rows: [], fetchedAt: null };
-        const values = Object.fromEntries(Object.entries((r.vals ?? {}) as Record<string, number>).map(([k, v]) => [k, Number(v)]));
+      // Preserve nulls from the source RPC. Number(null) would turn an unavailable Localo
+      // metric into a misleading zero (notably chat and booking clicks).
+      const values = Object.fromEntries(Object.entries((r.vals ?? {}) as Record<string, number | null>).map(([k, v]) => [k, v == null ? null : Number(v)])) as Record<string, number>;
         const posts = Object.entries(values).filter(([k]) => k.endsWith(".posts"));
         if (posts.length) values["posts_total"] = posts.reduce((s, [, v]) => s + v, 0);
         g.rows.push({ month: r.month, values, ranks: {}, approved: r.approved });
@@ -192,7 +198,8 @@ function useMappingStatus(source: SourceKind) {
     queryFn: async () => {
       const { data, error } = await supabase.rpc("source_mapping_status", { _source: source });
       if (error) throw error;
-      return Object.fromEntries((data ?? []).map((r) => [r.client_pipeline_id, r.listings])) as Record<string, number>;
+      const rows = Array.isArray(data) ? data : data ? [data] : [];
+      return Object.fromEntries(rows.map((r) => [r.client_pipeline_id, r.listings])) as Record<string, number>;
     },
   });
 }
@@ -264,7 +271,12 @@ export function usePeriod(allMonths: string[]) {
   const [compare, setCompare] = useState<Compare>("previous");
   const [anchorSel, setAnchor] = useState<string>("");
   const last = lastCompleteMonth();
-  const complete = allMonths.filter((m) => m <= last);
+  // Keep the period control usable for a newly added property before Localo has
+  // returned any rows for it. The fetch range starts in January two years back.
+  const first = `${Number(last.slice(0, 4)) - 2}-01`;
+  const calendarMonths: string[] = [];
+  for (let month = first; month <= last; month = addMonths(month, 1)) calendarMonths.push(month);
+  const complete = calendarMonths.length ? calendarMonths : allMonths.filter((m) => m <= last);
   const opts = periodOptions(gran, complete);
   const anchor = opts.includes(anchorSel) ? anchorSel : (opts[0] ?? last);
   const c = clipPeriod(gran, anchor, compare, last);
@@ -273,7 +285,7 @@ export function usePeriod(allMonths: string[]) {
 }
 type Period = ReturnType<typeof usePeriod>;
 
-export function PeriodBar({ p, children }: { p: Period; children?: ReactNode }) {
+export function PeriodBar({ p, children, showComparison = true }: { p: Period; children?: ReactNode; showComparison?: boolean }) {
   return (
     <div className="card-surface flex flex-wrap items-center gap-3 px-4 py-3">
       <ToggleGroup type="single" value={p.gran} onValueChange={(v) => v && p.setGran(v as Granularity)} className="rounded-md border border-border p-0.5">
@@ -290,7 +302,7 @@ export function PeriodBar({ p, children }: { p: Period; children?: ReactNode }) 
         </SelectContent>
       </Select>
       {children}
-      <div className="ml-auto flex flex-wrap items-center gap-2 text-small text-muted-foreground">
+      {showComparison ? <div className="ml-auto flex flex-wrap items-center gap-2 text-small text-muted-foreground">
         Compare to
         <Select value={p.compare} onValueChange={(v) => p.setCompare(v as Compare)}>
           <SelectTrigger className="h-9 w-48"><SelectValue /></SelectTrigger>
@@ -300,7 +312,7 @@ export function PeriodBar({ p, children }: { p: Period; children?: ReactNode }) 
           </SelectContent>
         </Select>
         <span className="hidden text-label lg:inline">{p.cmpLabel}</span>
-      </div>
+      </div> : null}
       <p className="w-full text-label text-muted-foreground">
         Complete months only — {monthLabel(addMonths(p.last, 1))} is still running (India time) and is never counted.{p.partial ? " Partial period: compared with the same months of the comparison period." : ""}
       </p>
@@ -412,44 +424,13 @@ function FreshnessPanel({ source, profiles, cps, mapping, compact = false }: { s
 }
 
 // ───────────── PORTFOLIO ─────────────
-type SortKey = "name" | string;
-
-/** Presentational funnel from values already summed by profilesOver(). Bookings are not tracked from GBP. */
-function GbpFunnel({ series, months }: { series: Parameters<typeof profilesOver>[0]; months: string[] }) {
-  const v = (k: string) => profilesOver(series, months, k);
-  const views = v("views"), interactions = v("interactions");
-  const conversion = views != null && views > 0 && interactions != null ? interactions / views * 100 : null;
-  return (
-    <section className="p-5 border-y border-border" aria-label="Profile views to bookings funnel">
-      <h2 className="text-section-title font-semibold">From profile views to bookings</h2>
-      <div className="mt-4 grid gap-5 md:grid-cols-3">
-        <div><p className="text-label-muted">Profile views</p><p className="mt-2 text-[1.75rem] font-semibold tabular-nums">{fmt(views)}</p></div>
-        <div><p className="text-label-muted">Interactions</p><p className="mt-2 text-[1.75rem] font-semibold tabular-nums">{fmt(interactions)}</p><p className="mt-1 text-sm text-muted-foreground">{conversion == null ? "Conversion not available" : `${fmt(conversion, 1)}% of views → interactions`}</p>
-          <dl className="mt-3 space-y-1 border-l-2 border-gold pl-3" aria-label="Interaction breakdown">{[["Calls", "calls"], ["Website clicks", "website_clicks"], ["Directions", "direction_requests"]].map(([label, key]) => <div key={key} className="flex justify-between gap-3 text-sm"><dt>{label}</dt><dd className="font-semibold tabular-nums">{fmt(v(key ?? ""))}</dd></div>)}</dl>
-        </div>
-        <div><p className="text-label-muted">Bookings</p><p className="mt-2 text-sm text-muted-foreground">Not tracked yet</p></div>
-      </div>
-    </section>
-  );
-}
-
-function SelectedPropertyTrend({ source, cp, profiles, p }: { source: SourceKind; cp: CpRow; profiles: Profile[]; p: Period }) {
-  const { data: ranks = [] } = useRanks(source, cp.id);
-  const metric = source === "localo" ? "interactions" : "posts_total";
-  const data = last12(p.months.at(-1) ?? p.last).map((month) => ({ label: monthLabel(month), value: profilesOver(profiles.map((x) => x.rows), [month], metric) }));
-  return <section className="space-y-4 border-y border-border py-5">
-    <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-section-title font-semibold">{cp.clients?.hotel_name} · trend</h2><Link className="text-sm font-medium text-primary hover:underline" to={source === "localo" ? "/gbp/performance/$clientPipelineId" : "/social/performance/$clientPipelineId"} params={{ clientPipelineId: cp.id }}>Open full dashboard →</Link></div>
-    <div className="h-64"><ResponsiveContainer width="100%" height="100%"><LineChart data={data}><CartesianGrid vertical={false} stroke="var(--border)" /><XAxis dataKey="label" tick={{fontSize:11}} /><YAxis width={48} tick={{fontSize:11}} /><Tooltip /><Line dataKey="value" name={source === "localo" ? "Interactions" : "Posts"} stroke="var(--gold)" dot={false} isAnimationActive={false} /></LineChart></ResponsiveContainer></div>
-    {source === "localo" ? <KeywordPanel rows={ranks} p={p} /> : null}
-  </section>;
-}
-
 export function SourcePortfolio({ source }: { source: SourceKind }) {
-  const navigate = useNavigate();
   const code = source === "localo" ? "gbp" : "social_media";
   const { data: visibleCps = [], isLoading } = usePipelineClients(code);
   const selection = usePropertySelection();
-  const cps = useMemo(() => selectedProperties(visibleCps, selection.ids, selection.includeInternal), [visibleCps, selection.ids, selection.includeInternal]);
+  const selectableCps = visibleCps.filter((c) => selection.includeInternal || !c.clients?.is_internal);
+  const selectedId = selection.ids.find((id) => selectableCps.some((c) => c.client_id === id)) ?? selectableCps[0]?.client_id ?? "";
+  const cps = useMemo(() => selectedProperties(visibleCps, selectedId ? [selectedId] : [], selection.includeInternal), [visibleCps, selectedId, selection.includeInternal]);
   const { data: agg, isLoading: loadingData } = useProfiles(source);
   const { data: mapping = {} } = useMappingStatus(source);
   const byCp = useMemo(() => Object.fromEntries(cps.map((c) => [c.id, agg?.[c.id] ?? []])) as Record<string, Profile[]>, [agg, cps]);
@@ -459,129 +440,138 @@ export function SourcePortfolio({ source }: { source: SourceKind }) {
   const allKeys = useMemo(() => Array.from(new Set(series.flatMap((r) => r.flatMap((x) => Object.keys(x.values))))), [series]);
   const cfg = config(source, allKeys);
   const p = usePeriod(allMonths);
-  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "growth", dir: -1 });
-
   const pendingInPeriod = series.some((rows) => rows.some((r) => p.months.includes(r.month) && !r.approved));
-  const spark12 = last12(p.months.at(-1)!);
-
-  const tableRows = cps.map((cp) => {
-    const profs = byCp[cp.id] ?? [];
-    const rows = profs.map((x) => x.rows);
-    const like = compareLike(rows, p.months, p.cmp, cfg.primary);
-    return {
-      id: cp.id,
-      cp,
-      profs,
-      rows,
-      vals: Object.fromEntries(cfg.kpis.map((k) => [k.key, profilesOver(rows, p.months, k.key)])),
-      cur: like.cur,
-      prev: like.prev,
-      growth: like.pct,
-      notTracked: profs.some((x) => x.untracked.some((m) => p.months.includes(m))),
-      pending: rows.some((r) => r.some((x) => p.months.includes(x.month) && !x.approved)),
-    };
-  });
-  const ranked = rankGrowth(tableRows, cfg.minBase);
-  const top = new Set(ranked.slice(0, 3).map((r) => r.id));
-  const bottom = new Set(ranked.slice(-3).filter((r) => !top.has(r.id)).map((r) => r.id));
-  const sorted = [...tableRows].sort((a, b) => {
-    const val = (r: (typeof tableRows)[number]) => (sort.key === "name" ? (r.cp.clients?.hotel_name ?? "") : sort.key === "growth" ? r.growth : r.vals[sort.key]);
-    const av = val(a), bv = val(b);
-    if (av == null && bv == null) return 0;
-    if (av == null) return 1;
-    if (bv == null) return -1;
-    return (typeof av === "string" ? av.localeCompare(bv as string) : (av as number) - (bv as number)) * sort.dir;
-  });
-  const th = (key: SortKey, label: string, right = true) => (
-    <th className={cn("cursor-pointer select-none whitespace-nowrap px-3 py-2 hover:text-foreground", right && "text-right")} onClick={() => setSort((s) => ({ key, dir: s.key === key ? ((-s.dir) as 1 | -1) : -1 }))}>
-      <span className="inline-flex items-center gap-1">{label}{sort.key === key ? (sort.dir === 1 ? " ▲" : " ▼") : ""}{source === "localo" ? <InfoTip k={key} /> : null}</span>
-    </th>
-  );
-
+  const spark12 = last12(p.months.at(-1) ?? p.last);
   if (isLoading || loadingData) return <p className="text-small text-muted-foreground">Loading {cfg.noun} performance…</p>;
   if (!visibleCps.length) return <EmptyState title={`No ${cfg.noun} hotels you can see yet`} description="Hotels appear here once they're assigned to you." />;
 
   return (
     <TooltipProvider delayDuration={150}>
       <div className="space-y-5">
-        <PeriodBar p={p}><PropertyFilter options={visibleCps.map((c) => ({ id: c.client_id, name: c.clients?.hotel_name ?? "Property", internal: !!c.clients?.is_internal }))} /></PeriodBar>
+        <PeriodBar p={p} showComparison={false}>
+          <PropertyFilter
+            options={visibleCps.map((c) => ({ id: c.client_id, name: c.clients?.hotel_name ?? "Property", internal: !!c.clients?.is_internal }))}
+            selectedId={selectedId}
+            onSelect={(id) => selection.update([id])}
+          />
+        </PeriodBar>
         <h2 className="text-section-title font-semibold">Main KPIs</h2>
         {!cps.length ? <p role="status" className="text-sm text-muted-foreground">No visible properties match this selection.</p> : null}
-        {source === "localo" ? <GbpFunnel series={series} months={p.months} /> : null}
         {pendingInPeriod ? (
           <p className="flex items-center gap-1.5 text-label text-muted-foreground"><Info className="h-3.5 w-3.5" /> Some months in this period are not yet approved. Staff see all fetched months; hotels see approved months only.</p>
         ) : null}
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          {mainSourceMetrics(source, cfg.kpis).map((k) => (
+          {mainSourceMetrics(source, cfg.kpis, "staff").map((k) => (
             <MetricCard key={k.key} k={k.key} label={k.label} cur={profilesOver(series, p.months, k.key)} like={compareLike(series, p.months, p.cmp, k.key)} spark={spark12.map((m) => profilesOver(series, [m], k.key))} />
           ))}
         </div>
 
-        <h2 className="text-section-title font-semibold">All KPIs</h2>
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          {cfg.kpis.map((k) => <MetricCard key={k.key} k={k.key} label={k.label} cur={profilesOver(series, p.months, k.key)} like={compareLike(series, p.months, p.cmp, k.key)} spark={spark12.map((m) => profilesOver(series, [m], k.key))} />)}
-        </div>
-        <FreshnessPanel source={source} profiles={allProfiles} cps={cps} mapping={mapping} />
-        {cps.map((cp) => <details key={cp.id} className="border-b border-border py-3"><summary className="cursor-pointer text-sm font-medium">{cp.clients?.hotel_name} · All KPIs</summary><AllKpis clientPipelineId={cp.id} month={p.months.at(-1) ?? p.last} /></details>)}
-        {cps.length === 1 && cps[0] && selection.ids.length === 1 ? <SelectedPropertyTrend source={source} cp={cps[0]} profiles={allProfiles} p={p} /> : null}
+        {source === "metricool" ? (
+          <SocialPortfolioCharts metrics={cfg.kpis} keys={allKeys} profiles={series} platformMonths={p.months} trendMonths={spark12} periodLabel={p.label} />
+        ) : (
+          <>
+            <h2 className="text-section-title font-semibold">All KPIs</h2>
+            <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+              {cfg.kpis.map((k) => <MetricCard key={k.key} k={k.key} label={k.label} cur={profilesOver(series, p.months, k.key)} like={compareLike(series, p.months, p.cmp, k.key)} spark={spark12.map((m) => profilesOver(series, [m], k.key))} />)}
+            </div>
+          </>
+        )}
+        {source === "localo" ? null : <FreshnessPanel source={source} profiles={allProfiles} cps={cps} mapping={mapping} />}
         {source === "localo" ? <HowNumbersWork /> : null}
 
-        <section className="card-surface overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-5 py-3">
-            <div>
-              <h2 className="text-section-title font-semibold">Every {cfg.noun} profile — {p.label}</h2>
-              <p className="text-label text-muted-foreground">Click a row to open its dashboard. Growth = like-for-like change in {cfg.kpis.find((k) => k.key === cfg.primary)?.label.toLowerCase()} vs {p.cmpLabel}. Top/Bottom 3 only rank profiles with at least {cfg.minBase} in the comparison period.</p>
-            </div>
-            <div className="flex gap-3 text-label">
-              <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-success" /> Top 3</span>
-              <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-destructive" /> Bottom 3</span>
-            </div>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-small">
-              <thead className="bg-muted/30 text-left text-label text-muted-foreground">
-                <tr>
-                  {th("name", "Hotel", false)}
-                  {cfg.kpis.map((k) => <Fragment key={k.key}>{th(k.key, k.label)}</Fragment>)}
-                  {th("growth", "Growth")}
-                  <th className="px-3 py-2">12 months</th>
-                </tr>
-              </thead>
-              <tbody>
-                {sorted.map((r) => (
-                  <tr
-                    key={r.cp.id}
-                    className={cn("cursor-pointer border-t border-border/60 hover:bg-muted/30", top.has(r.id) && "bg-success/5", bottom.has(r.id) && "bg-destructive/5")}
-                    onClick={() => navigate({ to: source === "localo" ? "/gbp/performance/$clientPipelineId" : "/social/performance/$clientPipelineId", params: { clientPipelineId: r.cp.id } })}
-                  >
-                    <td className="px-3 py-2">
-                      <div className="flex items-center gap-2 font-medium">
-                        {top.has(r.id) ? <span className="h-2 w-2 shrink-0 rounded-full bg-success" /> : bottom.has(r.id) ? <span className="h-2 w-2 shrink-0 rounded-full bg-destructive" /> : null}
-                        {r.cp.clients?.hotel_name}
-                        {r.profs.length > 1 ? <Badge variant="outline" className="h-5 px-1.5 text-[10px]">{r.profs.length} profiles</Badge> : null}
-                        {r.cp.clients?.is_internal ? <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">Internal</Badge> : null}
-                        {r.pending ? <Badge variant="outline" className="h-5 whitespace-nowrap border-warning/40 px-1.5 text-[10px] text-warning">Not yet approved</Badge> : null}
-                      </div>
-                      {!r.profs.length ? <p className="text-label text-muted-foreground">{emptyReason(source, mapping[r.cp.id])}</p> : r.cp.clients?.city ? <p className="text-label text-muted-foreground">{r.cp.clients.city}</p> : null}
-                    </td>
-                    {cfg.kpis.map((k) => (
-                      <td key={k.key} className="px-3 py-2 text-right tabular-nums">
-                        {r.vals[k.key] == null && r.notTracked ? <span className="text-label text-muted-foreground">Not tracked yet</span> : fmt(r.vals[k.key])}
-                      </td>
-                    ))}
-                    <td className="px-3 py-2 text-right">
-                      <Delta pct={r.growth} />
-                      {r.prev != null && r.growth != null ? <p className="text-label text-muted-foreground">from {fmt(r.prev)}</p> : null}
-                    </td>
-                    <td className="px-3 py-1"><Spark data={spark12.map((m) => profilesOver(r.rows, [m], cfg.primary))} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
       </div>
     </TooltipProvider>
+  );
+}
+
+function SocialPortfolioCharts({
+  metrics, keys, profiles, platformMonths, trendMonths, periodLabel: activePeriod,
+}: {
+  metrics: Metric[];
+  keys: string[];
+  profiles: MonthValues[][];
+  platformMonths: string[];
+  trendMonths: string[];
+  periodLabel: string;
+}) {
+  const platforms = PLATFORMS.filter((platform) => keys.some((key) => key.startsWith(`${platform}.`)));
+  const [selectedKey, setSelectedKey] = useState(metrics[0]?.key ?? "posts_total");
+  const selectedMetric = metrics.find((metric) => metric.key === selectedKey) ?? metrics[0];
+  const postKeysFor = (platform: string) => keys.filter((key) => key.startsWith(`${platform}.`) && /\.(posts_feed|posts_reels|posts_stories|posts_newsletter|posts)$/.test(key));
+  const totalFromKeys = (metricKeys: string[], months: string[]) => {
+    const values = metricKeys.map((key) => profilesOver(profiles, months, key)).filter((value): value is number => value != null);
+    return values.length ? values.reduce((sum, value) => sum + value, 0) : null;
+  };
+  const trend = trendMonths.map((month) => ({
+    month: monthLabel(month),
+    value: profilesOver(profiles, [month], selectedKey),
+  }));
+  const suffix = selectedKey === "posts_total" ? null : selectedKey.slice(selectedKey.indexOf(".") + 1);
+  const platformData = platforms.map((platform) => ({
+    platform: cap(platform),
+    value: selectedKey === "posts_total"
+      ? totalFromKeys(postKeysFor(platform), platformMonths)
+      : suffix && keys.includes(`${platform}.${suffix}`)
+        ? profilesOver(profiles, platformMonths, `${platform}.${suffix}`)
+        : null,
+  })).filter((row) => row.value != null);
+
+  return (
+    <section className="space-y-3">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="text-section-title font-semibold">All KPIs · Charts</h2>
+          <p className="text-label text-muted-foreground">Explore monthly trends and compare platforms for the selected period.</p>
+        </div>
+        <label className="grid gap-1 text-label text-muted-foreground">
+          Chart KPI
+          <Select value={selectedMetric?.key ?? selectedKey} onValueChange={setSelectedKey}>
+            <SelectTrigger className="h-9 w-64"><SelectValue /></SelectTrigger>
+            <SelectContent>{metrics.map((metric) => <SelectItem key={metric.key} value={metric.key}>{metric.label}</SelectItem>)}</SelectContent>
+          </Select>
+        </label>
+      </div>
+      <div className="grid gap-4 xl:grid-cols-2">
+        <section className="card-surface p-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="font-semibold">{selectedMetric?.label ?? "KPI"} · monthly trend</h3>
+            <span className="text-label text-muted-foreground">Last 12 complete months</span>
+          </div>
+          {trend.some((point) => point.value != null) ? (
+            <div className="mt-4 h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={trend} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+                  <CartesianGrid vertical={false} stroke="var(--border)" />
+                  <XAxis dataKey="month" tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} tickLine={false} axisLine={false} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} tickLine={false} axisLine={false} width={48} />
+                  <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 12 }} formatter={(value) => [value == null ? "Not tracked" : fmt(Number(value)), selectedMetric?.label ?? "KPI"]} />
+                  <Line type="monotone" dataKey="value" name={selectedMetric?.label ?? "KPI"} stroke="var(--primary)" strokeWidth={3} dot={{ r: 3 }} connectNulls={false} isAnimationActive={false} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          ) : <p className="py-16 text-center text-small text-muted-foreground">No tracked values for this KPI in the available months.</p>}
+        </section>
+        <section className="card-surface p-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="font-semibold">{selectedMetric?.label ?? "KPI"} · by platform</h3>
+            <span className="text-label text-muted-foreground">{activePeriod}</span>
+          </div>
+          {platformData.length ? (
+            <div className="mt-4 h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={platformData} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+                  <CartesianGrid vertical={false} stroke="var(--border)" />
+                  <XAxis dataKey="platform" tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} tickLine={false} axisLine={false} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} tickLine={false} axisLine={false} width={48} />
+                  <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 12 }} formatter={(value) => [value == null ? "Not tracked" : fmt(Number(value)), selectedMetric?.label ?? "KPI"]} />
+                  <Bar dataKey="value" name={selectedMetric?.label ?? "KPI"} fill="var(--gold)" radius={[5, 5, 0, 0]} isAnimationActive={false} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          ) : <p className="py-16 text-center text-small text-muted-foreground">No platform values are tracked for this KPI in {activePeriod}.</p>}
+        </section>
+      </div>
+    </section>
   );
 }
 
@@ -697,7 +687,6 @@ export function SourceClientDashboard({ source, clientPipelineId, embedded = fal
         <MainKpis clientPipelineId={clientPipelineId} month={p.months.at(-1) ?? p.last} />
         <h2 className="text-section-title font-semibold">All KPIs</h2>
         <AllKpis clientPipelineId={clientPipelineId} month={p.months.at(-1) ?? p.last} />
-        {source === "localo" ? <GbpFunnel series={series} months={p.months} /> : null}
 
         <section className="card-surface overflow-hidden">
           <div className="flex overflow-x-auto border-b border-border/70">
@@ -855,7 +844,7 @@ export function SourceClientDashboard({ source, clientPipelineId, embedded = fal
           </div>
         </section>
 
-        <FreshnessPanel source={source} profiles={allProfs} cps={cp ? [cp] : []} mapping={mapping} compact />
+        {source === "localo" ? null : <FreshnessPanel source={source} profiles={allProfs} cps={cp ? [cp] : []} mapping={mapping} compact />}
         {source === "localo" && !embedded ? <HowNumbersWork /> : null}
 
         {!embedded && cp ? (
@@ -996,7 +985,7 @@ function MarketingBlock({ source, gran, selectedClientId, includeInternal, inclu
           </div>
           {!allProfiles.length && cps[0] ? (
             <div className="mt-5 border-t border-border/70 pt-4">
-              <MainKpis clientPipelineId={cps[0].id} month={c.months.at(-1) ?? c.last} title={`${source === "localo" ? "Google Business Profile" : "Social media"} pipeline KPIs`} />
+              <MainKpis clientPipelineId={cps[0].id} month={c.months.at(-1) ?? lastCompleteMonth()} title={`${source === "localo" ? "Google Business Profile" : "Social media"} pipeline KPIs`} />
             </div>
           ) : null}
           {!allProfiles.length ? <p className="mt-3 text-xs text-muted-foreground">This pipeline is included in the client’s plan. KPIs will remain here and populate when profile data is linked or updated.</p> : <>
@@ -1126,7 +1115,7 @@ export function MarketingPerformance({ only, granularity }: { only?: SourceKind;
           <h2 className="font-display text-xl font-semibold">Marketing performance</h2>
           <p className="text-label text-muted-foreground">Automatic {only === "localo" ? "Localo" : only === "metricool" ? "Metricool" : "Localo and Metricool"} data, complete months only. Staff see every fetched month; hotels see approved months only.</p>
         </div>
-        <PropertyFilter options={options} singleSelect selectedId={selectedClientId} onSelect={selectClient} />
+        <PropertyFilter options={options} selectedId={selectedClientId} onSelect={selectClient} />
         {granularity === undefined ? (
           <SegmentedPill ariaLabel="Marketing period" value={gran} onChange={(v) => setGran(v as Granularity)} items={(["month", "quarter", "year"] as const).map((g) => ({ value: g, label: g.charAt(0).toUpperCase() + g.slice(1) }))} />
         ) : null}

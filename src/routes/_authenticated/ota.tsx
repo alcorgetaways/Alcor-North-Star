@@ -1,4 +1,6 @@
 import { MainKpis } from "@/components/MainKpis";
+import { PipelineDashboardArtwork } from "@/components/PipelineDashboardArtwork";
+import { PipelineRecurringChecklist } from "@/components/PipelineRecurringChecklist";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { allOtasRow } from "@/lib/form-rules";
 import { Bar, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -196,6 +198,9 @@ function OtaKpis() {
         title="OTA Management KPIs"
         description="Log live, new and active channels, ranking, content score, conversion, reputation, bookings and revenue each month. Clients see a month only after management approves it."
       />
+
+      <PipelineDashboardArtwork code="ota_management" />
+      <PipelineRecurringChecklist code="ota" />
 
       {assignments.length === 0 ? (
         <EmptyState

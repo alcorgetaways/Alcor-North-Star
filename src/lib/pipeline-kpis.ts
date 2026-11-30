@@ -112,7 +112,7 @@ export const PKE_KEY_LABELS: Record<string, string> = {
 export const PIPELINE_TITLES: Record<string, string> = {
   influencer: "Influencer Marketing",
   whatsapp: "WhatsApp Marketing",
-  email_marketing: "Email Marketing",
+  email_marketing: "Travel Agent Connect",
   corporate_comms: "Corporate Design and Communication",
   reservations_desk: "Reservation Desk",
   website_seo: "Website SEO",

@@ -3,7 +3,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { requirePasswordChanged } from "@/lib/password.functions";
 import { z } from "zod";
 import { targetChangeError } from "@/lib/security-rules";
-import { LOGIN_URL } from "@/lib/login-url";
+import { randomTempPassword } from "@/lib/security-rules";
 
 const clientSchema = z
   .object({
@@ -93,19 +93,37 @@ export const ensureClientLogin = createServerFn({ method: "POST" })
       );
     }
 
-    const inviteOptions: Parameters<typeof supabaseAdmin.auth.admin.inviteUserByEmail>[1] = {
-      data: { full_name: client.owner_name ?? "", role: "client", client_id: data.client_id },
-    };
-    inviteOptions.redirectTo = `${LOGIN_URL}/reset-password`; // fixed URL; caller-supplied origin is ignored
-    const { data: invited, error: invErr } = await supabaseAdmin.auth.admin.inviteUserByEmail(email, inviteOptions);
-    if (invErr) throw new Error(invErr.message);
-    const userId = invited.user?.id;
-    if (userId) {
-      await supabaseAdmin.from("user_roles").insert({ user_id: userId, role: "client" });
-      await supabaseAdmin.from("profiles").update({ client_id: data.client_id }).eq("id", userId);
-    }
-    return { status: "invited" as const, email };
+    // No auth email is triggered here: the account gets a personal random temporary password and the
+    // first-login flag; the user_roles insert queues a held login email (personal set-password link)
+    // that the outbox sends only when email_sending_enabled AND owner_emails_enabled are on.
+    const { data: created, error: cuErr } = await supabaseAdmin.auth.admin.createUser({
+      email,
+      password: randomTempPassword(),
+      email_confirm: true,
+      user_metadata: { full_name: client.owner_name ?? "" },
+    });
+    if (cuErr) throw new Error(cuErr.message);
+    const userId = created.user?.id;
+    if (!userId) throw new Error("Auth did not return a user id");
+    const { error: pErr } = await supabaseAdmin.from("profiles").upsert(
+      { id: userId, full_name: client.owner_name ?? "", email, status: "active", client_id: data.client_id, must_change_password: true },
+      { onConflict: "id" },
+    );
+    if (pErr) throw new Error(pErr.message);
+    const { error: rErr } = await supabaseAdmin
+      .from("user_roles")
+      .upsert({ user_id: userId, role: "client" }, { onConflict: "user_id,role" });
+    if (rErr) throw new Error(rErr.message);
+    await audit(context.userId, "owner_login_created", "user", userId, { client_id: data.client_id, invite: "held" });
+    return { status: "invited" as const, email, held: await inviteHeld(userId) };
   });
+
+/** Whether the queued invite is currently held by the email switches. */
+async function inviteHeld(userId: string) {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data } = await supabaseAdmin.rpc("login_email_send_allowed", { _user_id: userId });
+  return data !== true;
+}
 
 export const resendClientInvite = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth, requirePasswordChanged])
@@ -129,22 +147,14 @@ export const resendClientInvite = createServerFn({ method: "POST" })
     if (!email) throw new Error("This hotel has no owner email. Add it in the Basics step first.");
 
     const { user } = await findUserByEmail(email);
-    if (!user) {
-      const inviteOptions: Parameters<typeof supabaseAdmin.auth.admin.inviteUserByEmail>[1] = {
-        data: { role: "client", client_id: data.client_id },
-      };
-      inviteOptions.redirectTo = `${LOGIN_URL}/reset-password`; // fixed URL; caller-supplied origin is ignored
-      const { error } = await supabaseAdmin.auth.admin.inviteUserByEmail(email, inviteOptions);
-      if (error) throw new Error(error.message);
-      return { sent: "invite" as const, email };
-    }
-    // Already invited — send a fresh set-password (recovery) link.
-    const resetOptions: Parameters<typeof supabaseAdmin.auth.resetPasswordForEmail>[1] = {
-      redirectTo: `${LOGIN_URL}/reset-password`,
-    };
-    const { error } = await supabaseAdmin.auth.resetPasswordForEmail(email, resetOptions);
+    if (!user) throw new Error("No owner login exists yet. Create it from the Day 0 step first.");
+    // Queue a fresh personal set-password email in the held outbox — never a direct auth email.
+    const { error } = await supabaseAdmin
+      .from("login_emails")
+      .insert({ user_id: user.id, to_address: email, source: "manual", requested_by: context.userId });
     if (error) throw new Error(error.message);
-    return { sent: "reset" as const, email };
+    await audit(context.userId, "owner_login_resend_queued", "user", user.id, { client_id: data.client_id });
+    return { sent: "queued" as const, email, held: await inviteHeld(user.id) };
   });
 
 export const transferTeamMemberWork = createServerFn({ method: "POST" })

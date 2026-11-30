@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  bookingError, dailyLogError, isUuid, isClientError, latestCompleteMonth, manualBookingKey,
+  bookingError, dailyLogError, isUuid, isClientError, latestCompleteMonth, manualBookingKey, manualTaskDraftError,
   parseMetric, parseMetrics, pickFields, questionPipelineOptions, quickStatusError, targetRowsToSave,
 } from "./form-rules";
 
@@ -92,4 +92,20 @@ describe("QA-02 required columns", () => {
     expect(r.ok).toBe(false);
     expect(r.errors.calls).toMatch(/0 if none/);
   });
+});
+
+describe("manualTaskDraftError (Q81)", () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  const base = { scope: "internal" as const, client_pipeline_id: "", assignee_id: id, title: "Submit expense sheet", due_date: "2026-11-20" };
+  it("accepts an internal task without a hotel", () => expect(manualTaskDraftError(base)).toBeNull());
+  it("requires a hotel pipeline only for hotel tasks", () => {
+    expect(manualTaskDraftError({ ...base, scope: "hotel" })).toMatch(/hotel pipeline/);
+    expect(manualTaskDraftError({ ...base, scope: "hotel", client_pipeline_id: id })).toBeNull();
+  });
+  it("requires assignee, title and due date", () => {
+    expect(manualTaskDraftError({ ...base, assignee_id: "" })).toMatch(/who will do/);
+    expect(manualTaskDraftError({ ...base, title: "  " })).toMatch(/title/);
+    expect(manualTaskDraftError({ ...base, due_date: "" })).toMatch(/due date/);
+  });
+  it("rejects an end date before the due date", () => expect(manualTaskDraftError({ ...base, end_date: "2026-11-19" })).toMatch(/End date/));
 });

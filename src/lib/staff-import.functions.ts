@@ -22,6 +22,7 @@ type NewSpec = {
 };
 
 const EXISTING: ExistingSpec[] = [
+  // Confirmed 2 Nov 2026: hotelsalesmastery is Ronak; alcorsparesort is Aashish.
   {
     email: "alcorgetaways@gmail.com",
     name: "Mayank",
@@ -29,9 +30,15 @@ const EXISTING: ExistingSpec[] = [
     keepRoles: ["pipeline_manager"],
   },
   {
+    email: "hotelsalesmastery@gmail.com",
+    name: "Ronak",
+    title: "B2B / Travel Agent Connect + WhatsApp Marketing Pipeline Head",
+    keepRoles: ["pipeline_manager"],
+  },
+  {
     email: "alcorsparesort@gmail.com",
     name: "Aashish",
-    title: "Social Media Marketing Associate + Performance Marketing (in training)",
+    title: "Social Media Marketing Associate + Corporate Communications Team Member",
     keepRoles: ["team_member"],
   },
   {
@@ -75,12 +82,6 @@ const EXISTING: ExistingSpec[] = [
 const NEW_STAFF: NewSpec[] = [
   { email: "accounts@alcorgetaways.com", name: "Amit", title: "Finance", role: "finance" },
   {
-    email: "hotelsalesmastery@gmail.com",
-    name: "Ronak",
-    title: "WhatsApp Automations & Drip Marketing + Email Marketing (Travel Agent Connect) + Marketing Funnel Development",
-    role: "pipeline_manager",
-  },
-  {
     email: "alcorgetaways.leadforms@gmail.com",
     name: "Arvind Kumar",
     title: "Social Media Marketing Associate + Performance Marketing (in training)",
@@ -112,11 +113,12 @@ const MEMBERSHIPS: Array<{ pipeline: string; head: string[]; team: string[] }> =
     team: ["alcorgetaways@gmail.com", "alcorgetaways.leadforms@gmail.com"],
   },
   { pipeline: "email_marketing", head: ["hotelsalesmastery@gmail.com"], team: [] },
+  { pipeline: "b2b", head: ["hotelsalesmastery@gmail.com"], team: [] },
   { pipeline: "whatsapp", head: ["hotelsalesmastery@gmail.com"], team: [] },
   {
     pipeline: "marketing_funnel",
-    head: ["hotelsalesmastery@gmail.com"],
-    team: ["alcorgetaways@gmail.com"],
+    head: ["alcorgetaways@gmail.com"],
+    team: ["hotelsalesmastery@gmail.com"],
   },
   { pipeline: "ota", head: ["shalini@alcorgetaways.com"], team: [] },
   {

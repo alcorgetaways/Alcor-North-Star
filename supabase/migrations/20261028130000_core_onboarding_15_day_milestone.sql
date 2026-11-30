@@ -5,6 +5,12 @@ ALTER TABLE public.client_launches
     GENERATED ALWAYS AS (day0_date + 15) STORED,
   ADD COLUMN core_onboarding_completed_at timestamptz;
 
+-- client_launches has column-level SELECT grants for authenticated users.
+-- Expose the onboarding fields used by the Clients page while keeping the
+-- existing row-level security policies in force.
+GRANT SELECT (no_launch_checklist, core_onboarding_due_date, core_onboarding_completed_at)
+  ON TABLE public.client_launches TO authenticated;
+
 UPDATE public.client_launches l
 SET core_onboarding_completed_at = g.signed_at
 FROM public.client_gates g

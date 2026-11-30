@@ -6,12 +6,12 @@ import { PageHeader } from "@/components/PageHeader";
 import { SourcePortfolio, type SourceKind } from "@/components/SourcePerformance";
 
 /** Performance (default) | KPI entry tabs for the GBP and Social pipeline pages. */
-export function PerformanceTabs({ tab, source, title, description, entry }: { tab: string; source: SourceKind; title: string; description: string; entry: ReactNode }) {
+export function PerformanceTabs({ tab, source, title, description, entry, hideEntry = false }: { tab: string; source: SourceKind; title: string; description: string; entry: ReactNode; hideEntry?: boolean }) {
   const navigate = useNavigate();
-  const current = tab === "entry" ? "entry" : "performance";
+  const current = !hideEntry && tab === "entry" ? "entry" : "performance";
   const tabs = [
     { id: "performance", label: "Performance" },
-    { id: "entry", label: "KPI entry & review" },
+    ...(!hideEntry ? [{ id: "entry", label: "KPI entry & review" }] : []),
   ];
   return (
     <div className="space-y-6">

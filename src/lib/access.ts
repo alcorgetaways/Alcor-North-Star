@@ -17,7 +17,7 @@ export type PageRule = {
   /** Path pattern; "$id" matches one dynamic segment. */
   path: string;
   roles: AppRole[];
-  /** Pipeline code a pipeline manager / team member must manage or back up. "?code" = from the search param. */
+  /** Pipeline code a pipeline manager / team member must manage or back up. "?code" = from search; "*" = any active membership. */
   pipeline?: string;
   /** BD managers may open this pipeline page without managing it (marketing oversight). */
   bdView?: boolean;
@@ -28,11 +28,16 @@ export const ACCESS_MAP: PageRule[] = [
   { path: "/kpi-progress", roles: M },
   { path: "/activity-settings", roles: ["admin"] },
   { path: "/home", roles: OWNER },
+  { path: "/my-account", roles: OWNER },
   { path: "/my-launch", roles: OWNER },
   { path: "/my-growth", roles: OWNER },
   { path: "/notifications", roles: [...STAFF, "finance", "hr", "client"] },
   { path: "/dashboard", roles: STAFF },
-  { path: "/my-tasks", roles: STAFF },
+  { path: "/my-tasks", roles: [...STAFF, "finance"] },
+  // Task Delegation: anyone on the internal team assigns and tracks tasks (RLS scopes what each person sees).
+  { path: "/tasks", roles: [...STAFF, "finance", "hr"] },
+  // Leave & Attendance: everyone on the internal team; approvals/report scope comes from the database.
+  { path: "/attendance", roles: [...STAFF, "finance", "hr"] },
   { path: "/launch-overview", roles: BD },
   { path: "/clients", roles: [...STAFF, "finance"] },
   { path: "/clients/new", roles: BD },
@@ -59,11 +64,12 @@ export const ACCESS_MAP: PageRule[] = [
   { path: "/plans", roles: COMMERCIAL },
   { path: "/access", roles: M },
   { path: "/finance", roles: [...M, "finance"] },
+  { path: "/cash-flow", roles: [...M, "finance"] },
   // Bookings ledger + sales dashboard: finance/admin/management, plus the Reservation Desk head.
   { path: "/sales", roles: [...M, "finance", "bd_manager", "pipeline_manager", "team_member"], pipeline: "head:reservations_desk" },
   { path: "/hr", roles: [...M, "hr"] },
   // Reservation Desk: associates log their own day; the head + management see the whole desk.
-  { path: "/my-performance", roles: PIPE, pipeline: "reservations_desk" },
+  { path: "/my-performance", roles: ["pipeline_manager", "team_member"], pipeline: "*" },
   { path: "/reservation-desk", roles: [...M, "pipeline_manager", "team_member"], pipeline: "head:reservations_desk" },
   { path: "/kpis", roles: M },
   { path: "/review", roles: M },
@@ -91,12 +97,17 @@ export function canAccess(
   roles: AppRole[],
   managedCodes: string[],
 ): boolean {
+  // BD users review team activity in Team Scorecard; My Performance is reserved for pipeline operators.
+  if (pathname === "/my-performance" && roles.includes("bd_manager") && !roles.some((r) => M.includes(r))) return false;
+  // BD Manager can review Social Performance, but does not get the Social Media KPI entry workflow.
+  if (pathname === "/social" && search?.["tab"] === "entry" && roles.includes("bd_manager")) return false;
   const rule = findRule(pathname);
   const allowed = rule?.roles ?? M;
   if (!roles.some((r) => allowed.includes(r))) return false;
   if (!rule?.pipeline) return true;
   if (roles.some((r) => M.includes(r) || r === "finance")) return true;
   if (rule.bdView && roles.includes("bd_manager")) return true;
+  if (rule.pipeline === "*") return managedCodes.length > 0;
   const code =
     rule.pipeline === "?code" ? String(search?.["code"] ?? DEFAULT_PIPELINE_CODE) : rule.pipeline;
   return managedCodes.includes(code);
@@ -113,11 +124,7 @@ export function homeFor(
   if (roles.some((r) => r === "admin" || r === "management")) return "/dashboard";
   if (roles.includes("finance")) return "/finance";
   if (roles.includes("hr")) return "/hr";
-  // GBP / Social pipeline heads and teams land on their performance dashboard.
-  if (!roles.includes("bd_manager") && roles.some((r) => r === "pipeline_manager" || r === "team_member")) {
-    if (managedCodes.includes("gbp")) return "/gbp";
-    if (managedCodes.includes("social_media")) return "/social";
-  }
+  // Pipeline staff start on the shared dashboard; pipeline-specific KPI pages stay in the sidebar.
   if (isStaffRoles(roles)) return "/dashboard";
   if (roles.includes("client")) return "/home";
   return "/no-access";

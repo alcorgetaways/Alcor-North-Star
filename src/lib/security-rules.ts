@@ -9,9 +9,18 @@ export function targetChangeError(p: { callerIsManager: boolean; callerIsAdmin: 
 }
 
 /** Login emails go out only when the main email switch is on; otherwise they stay queued (held). */
-export function loginEmailAction(sendingEnabled: boolean): "send" | "hold" {
-  return sendingEnabled ? "send" : "hold";
+export function loginEmailAction(
+  sendingEnabled: boolean,
+  owner?: { isOwner: boolean; ownerEmailsEnabled: boolean },
+): "send" | "hold" {
+  if (!sendingEnabled) return "hold";
+  // Hotel-owner logins also need the separate owner switch (mirrors public.login_email_send_allowed).
+  if (owner?.isOwner && !owner.ownerEmailsEnabled) return "hold";
+  return "send";
 }
+
+/** How an owner login is created: never through an auth call that emails the owner directly. */
+export const OWNER_LOGIN_CREATION = "createUser" as const;
 
 /** Random per-user temporary password (never shared, never stored, never emailed). */
 export function randomTempPassword(length = 24): string {

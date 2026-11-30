@@ -43,7 +43,7 @@ export const Route = createFileRoute("/api/public/hooks/outbox-sender")({
           return json({ error: "Unauthorized" }, 401);
         }
 
-        const { emailSendingEnabled, sendLoginEmailRow } = await import("@/lib/login-email.server");
+        const { emailSendingEnabled, pendingLoginEmails, sendLoginEmailRow } = await import("@/lib/login-email.server");
         // Nothing is sent until an admin switches email sending on (app_settings.email_sending_enabled).
         if (!(await emailSendingEnabled(supabaseAdmin))) return json({ ok: true, paused: true });
 
@@ -57,18 +57,11 @@ export const Route = createFileRoute("/api/public/hooks/outbox-sender")({
         const ownerEmailsEnabled = ownerSetting?.value === true;
 
         let loginSent = 0;
-        const { data: logins } = await supabaseAdmin
-          .from("login_emails")
-          .select("id, user_id, to_address, attempts")
-          .is("sent_at", null)
-          .is("failed_at", null)
-          .lt("attempts", MAX_ATTEMPTS)
-          .order("created_at")
-          .limit(10);
-        for (const l of logins ?? []) {
+        const logins = await pendingLoginEmails(supabaseAdmin);
+        for (const l of logins) {
           const r = await sendLoginEmailRow(supabaseAdmin, l);
           if (r === "pending") break;
-          if (r === "sent") loginSent += 1;
+          if (r === "sent") loginSent += 1; // held rows stay queued untouched
         }
 
         const outboxAdmin = supabaseAdmin as any;
@@ -86,9 +79,32 @@ export const Route = createFileRoute("/api/public/hooks/outbox-sender")({
         if (error) return json({ error: error.message }, 500);
 
         const { sendEmail, EmailNotConfiguredError } = await import("@/lib/email.server");
-        const { data: digests } = await supabaseAdmin.from("staff_digest_outbox")
-          .select("id,to_address,subject,body,attempts").is("sent_at", null).is("failed_at", null).is("email_skipped", null)
-          .lt("attempts", MAX_ATTEMPTS).order("created_at").limit(25);
+
+        // Staff delivery switch: held until Manu approves test email.
+        const { data: staffSetting } = await supabaseAdmin
+          .from("app_settings")
+          .select("value")
+          .eq("key", "staff_emails_enabled")
+          .maybeSingle();
+        const staffEmailsEnabled = staffSetting?.value === true;
+
+        let digestQuery = supabaseAdmin
+          .from("staff_digest_outbox")
+          .select("id,to_address,subject,body,attempts")
+          .is("sent_at", null)
+          .is("failed_at", null)
+          .is("email_skipped", null)
+          .lt("attempts", MAX_ATTEMPTS)
+          .order("created_at")
+          .limit(25);
+
+        // While staff emails are not activated, only send explicitly unheld rows (e.g. Manu's test email)
+        if (!staffEmailsEnabled) {
+          digestQuery = digestQuery.eq("held", false);
+        }
+
+        const { data: digests } = await digestQuery;
+
         for (const digest of digests ?? []) {
           try {
             await sendEmail({ to: digest.to_address ?? "", subject: digest.subject, body: digest.body });

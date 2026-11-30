@@ -1,4 +1,5 @@
 import { AlertStack } from "@/components/AlertStack";
+import { PipelineDashboardArtwork } from "@/components/PipelineDashboardArtwork";
 import { ProgressRing } from "@/components/ProgressRing";
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
@@ -49,6 +50,7 @@ function ReservationDeskPage() {
         description="All 12 KPIs per associate. Grade = sales achievement, lead-to-booking, connects per week and attendance (25 points each)."
         actions={<PeriodPicker value={period} onChange={setPeriod} />}
       />
+      <PipelineDashboardArtwork code="reservations_desk" />
       {query.isError ? <p className="text-sm text-destructive">{(query.error as Error).message}</p> : null}
       <AlertStack title="Overdue follow-ups" count={team.reduce((n,r) => n + r.overdue_followups, 0)} items={team.filter((r) => r.overdue_followups > 0).map((r) => ({ id: r.user_id, title: `${r.full_name} · ${r.overdue_followups} overdue`, unread: true }))} />
       <section className="space-y-2">

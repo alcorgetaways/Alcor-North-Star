@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronsUpDown, KeyRound, Loader2, RefreshCw, ShieldOff, UserPlus } from "lucide-react";
+import { ChevronDown, ChevronsUpDown, KeyRound, Loader2, RefreshCw, Search, ShieldOff, UserPlus, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { banUser, transferTeamMemberWork, unbanUser } from "@/lib/team.functions";
@@ -10,6 +10,9 @@ import { inviteUser, setUserRole, setTemporaryPassword } from "@/lib/admin.funct
 import { importStaff, type ImportRow } from "@/lib/staff-import.functions";
 import { importClients, type ClientImportReport } from "@/lib/client-import.functions";
 import { PageHeader } from "@/components/PageHeader";
+import { MetricCard, MetricGrid } from "@/components/MetricCard";
+import { StatusBadge } from "@/components/StatusBadge";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { DataTable } from "@/components/DataTable";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -65,11 +68,50 @@ type Workload = {
   open_actions: number;
 };
 
+const filterRoles = [
+  "admin",
+  "management",
+  "bd_manager",
+  "team_member",
+  "client",
+] satisfies AppRole[];
+
+function MemberIdentity({ member }: { member: Member }) {
+  const name = member.full_name.trim();
+  const initials = (name || member.email || "")
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => Array.from(part)[0])
+    .join("")
+    .toUpperCase();
+  return (
+    <div className="flex min-w-0 items-center gap-3">
+      <span
+        aria-hidden="true"
+        className="grid size-10 shrink-0 place-items-center rounded-full bg-primary/10 text-sm font-semibold text-primary"
+      >
+        {initials || "?"}
+      </span>
+      <div className="min-w-0">
+        <p className="break-words text-sm font-semibold">
+          {name || member.email || "Unnamed account"}
+        </p>
+        {member.email && name ? (
+          <p className="break-all text-xs text-muted-foreground">{member.email}</p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 function TeamPage() {
   const qc = useQueryClient();
   const { user, isManager, isBD, isAdmin } = useAuth();
   const [pwTarget, setPwTarget] = useState<{ id: string; name: string } | null>(null);
   const [tempPw, setTempPw] = useState("");
+  const [search, setSearch] = useState("");
+  const [roleFilter, setRoleFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
   const [deactivateTarget, setDeactivateTarget] = useState<Member | null>(null);
   const [importResult, setImportResult] = useState<{
     rows: ImportRow[];
@@ -274,6 +316,20 @@ function TeamPage() {
     );
   };
 
+  const query = search.trim().toLowerCase();
+  const visibleMembers = members.filter((member) => {
+    const searchable = [member.full_name, member.email, member.department];
+    const status = member.status === "inactive" ? "inactive" : "active";
+    return (
+      (!query || searchable.some((value) => value?.toLowerCase().includes(query))) &&
+      (roleFilter === "all" || member.roles.some((role) => role === roleFilter)) &&
+      (statusFilter === "all" || statusFilter === status)
+    );
+  });
+  const emptyMessage = members.length
+    ? "No accounts match these filters."
+    : "No accounts to display.";
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -285,48 +341,44 @@ function TeamPage() {
         }
         actions={
           isManager || isBD ? (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {isAdmin ? (
-                <>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={importMutation.isPending}
-                    onClick={() => importMutation.mutate(true)}
-                  >
-                    Preview import
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={importMutation.isPending}
-                    onClick={() => importMutation.mutate(false)}
-                  >
-                    {importMutation.isPending ? (
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    ) : null}
-                    Import staff
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={clientImportMutation.isPending}
-                    onClick={() => clientImportMutation.mutate(true)}
-                  >
-                    Preview client import
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={clientImportMutation.isPending}
-                    onClick={() => clientImportMutation.mutate(false)}
-                  >
-                    {clientImportMutation.isPending ? (
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    ) : null}
-                    Import clients
-                  </Button>
-                </>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button size="sm" variant="outline">
+                      {importMutation.isPending || clientImportMutation.isPending ? (
+                        <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                      ) : null}
+                      Bulk Import <ChevronDown className="size-4" aria-hidden="true" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem
+                      disabled={importMutation.isPending}
+                      onSelect={() => importMutation.mutate(true)}
+                    >
+                      Preview Staff Import
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      disabled={importMutation.isPending}
+                      onSelect={() => importMutation.mutate(false)}
+                    >
+                      Import Staff
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      disabled={clientImportMutation.isPending}
+                      onSelect={() => clientImportMutation.mutate(true)}
+                    >
+                      Preview Client Import
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      disabled={clientImportMutation.isPending}
+                      onSelect={() => clientImportMutation.mutate(false)}
+                    >
+                      Import Clients
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               ) : null}
             <Dialog
               open={open}
@@ -336,7 +388,7 @@ function TeamPage() {
               }}
             >
               <DialogTrigger asChild>
-                <Button size="sm">
+                <Button size="sm" variant="key">
                   <UserPlus className="mr-2 h-4 w-4" />
                   {clientOnly ? "Create client login" : "Add user"}
                 </Button>
@@ -570,59 +622,119 @@ function TeamPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Desktop table */}
-      <DataTable<Member>
-        className="hidden md:block"
-        rows={members}
-        rowKey={(m) => m.id}
-        columns={[
-          {
-            key: "name",
-            header: "Name",
-            render: (m) => (
-              <span className={m.status === "inactive" ? "opacity-50" : undefined}>
-                <span className="font-medium">{m.full_name}</span>
-                {m.status === "inactive" ? (
-                  <Badge variant="secondary" className="ml-2 text-label">
-                    Inactive
-                  </Badge>
-                ) : null}
-              </span>
-            ),
-          },
-          { key: "email", header: "Email", render: (m) => <span className="text-muted-foreground">{m.email}</span> },
-          { key: "department", header: "Department", render: (m) => <span className="text-muted-foreground">{m.department || "—"}</span> },
-          { key: "role", header: "Role", render: (m) => roleCell(m) },
-          { key: "launchroles", header: "Launch roles", render: (m) => launchRolesCell(m) },
-          { key: "actions", header: "Actions", align: "right", render: (m) => actionsCell(m) },
-        ]}
-      />
+      <MetricGrid>
+        <MetricCard label="Total Accounts" value={members.length} />
+        <MetricCard
+          label="Active Staff"
+          value={
+            members.filter((m) => m.status !== "inactive" && !m.roles.includes("client")).length
+          }
+        />
+        <MetricCard
+          label="Hotel Client Accounts"
+          value={members.filter((m) => m.roles.includes("client")).length}
+        />
+        <MetricCard
+          label="Inactive Accounts"
+          value={members.filter((m) => m.status === "inactive").length}
+        />
+      </MetricGrid>
 
-      {/* Mobile cards */}
-      <div className="space-y-3 md:hidden">
-        {members.map((m) => {
-          const inactive = m.status === "inactive";
-          return (
-            <div key={m.id} className={inactive ? "space-y-3 card-surface p-5 opacity-60" : "space-y-3 card-surface p-5"}>
-              <div>
-                <p className="font-medium">
-                  {m.full_name}
-                  {inactive ? (
-                    <Badge variant="secondary" className="ml-2 text-label">
-                      Inactive
-                    </Badge>
-                  ) : null}
-                </p>
-                <p className="text-xs text-muted-foreground">{m.email}</p>
-                {m.department ? <p className="text-xs text-muted-foreground">{m.department}</p> : null}
+      <section
+        aria-label="User accounts"
+        className="card-surface min-w-0 overflow-hidden rounded-xl"
+      >
+        <div className="grid gap-3 border-b border-border/70 p-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_12rem_12rem]">
+          <div className="relative min-w-0 sm:col-span-2 lg:col-span-1">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <Input
+              type="search"
+              aria-label="Search accounts"
+              placeholder="Search name, email or department"
+              className="pl-9"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+          </div>
+          <Select value={roleFilter} onValueChange={setRoleFilter}>
+            <SelectTrigger aria-label="Filter by role" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Roles</SelectItem>
+              {filterRoles.map((role) => (
+                <SelectItem value={role} key={role}>
+                  {ROLE_LABELS[role]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <SelectTrigger aria-label="Filter by status" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Statuses</SelectItem>
+              <SelectItem value="active">Active</SelectItem>
+              <SelectItem value="inactive">Inactive</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        <DataTable<Member>
+          className="hidden rounded-none border-0 bg-transparent shadow-none md:block"
+          rows={visibleMembers}
+          emptyMessage={emptyMessage}
+          rowKey={(m) => m.id}
+          columns={[
+            { key: "account", header: "Account", render: (m) => <MemberIdentity member={m} /> },
+            {
+              key: "status",
+              header: "Status",
+              render: (m) => (
+                <StatusBadge
+                  status={m.status}
+                  label={m.status === "inactive" ? "Inactive" : "Active"}
+                />
+              ),
+            },
+            {
+              key: "department",
+              header: "Department",
+              render: (m) => <span className="text-muted-foreground">{m.department || "—"}</span>,
+            },
+            { key: "role", header: "Role", render: roleCell },
+            { key: "launchroles", header: "Launch roles", render: launchRolesCell },
+            { key: "actions", header: "Actions", align: "right", render: actionsCell },
+          ]}
+        />
+
+        <div className="divide-y divide-border/70 md:hidden">
+          {visibleMembers.map((m) => (
+            <article key={m.id} className="space-y-3 p-4">
+              <div className="flex items-start justify-between gap-2">
+                <MemberIdentity member={m} />
+                <StatusBadge
+                  status={m.status}
+                  label={m.status === "inactive" ? "Inactive" : "Active"}
+                />
               </div>
+              {m.department ? (
+                <p className="text-xs text-muted-foreground">{m.department}</p>
+              ) : null}
               {roleCell(m)}
               {launchRolesCell(m)}
-              <div className="flex flex-wrap gap-2">{actionsCell(m)}</div>
-            </div>
-          );
-        })}
-      </div>
+              {actionsCell(m)}
+            </article>
+          ))}
+          {visibleMembers.length === 0 ? (
+            <p className="p-4 text-sm text-muted-foreground">{emptyMessage}</p>
+          ) : null}
+        </div>
+      </section>
 
       <PipelineTeams staff={members} />
 
@@ -745,9 +857,9 @@ function PipelineTeams({ staff }: { staff: Member[] }) {
   const staffName = (id: string) => staff.find((s) => s.id === id)?.full_name ?? "Unknown";
 
   return (
-    <section className="space-y-3">
+    <section className="space-y-4">
       <h2 className="text-section-title font-semibold">Pipeline teams</h2>
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid items-start gap-4 md:grid-cols-2 2xl:grid-cols-3">
         {pipelines.map((p) => {
           const ms = memberships.filter((m) => m.pipeline_id === p.id);
           const vs = vendors.filter((v) => v.pipeline_id === p.id);
@@ -756,59 +868,130 @@ function PipelineTeams({ staff }: { staff: Member[] }) {
           const editable = canManage(p.id);
           const sel = pick[p.id] ?? { user: "", role: "team_member" };
           return (
-            <div key={p.id} className="space-y-2 rounded-lg border border-border/70 bg-card p-4 text-sm">
-              <p className="font-medium">{p.name}{p.client_facing === false ? <span className="ml-2 text-label-muted">internal</span> : null}</p>
+            <article key={p.id} className="card-surface min-w-0 space-y-4 rounded-xl p-4 sm:p-5">
+              <header className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h3 className="text-card-title font-semibold">{p.name}</h3>
+                  {p.client_facing === false ? (
+                    <span className="text-xs text-muted-foreground">Internal</span>
+                  ) : null}
+                </div>
+                <Badge variant="outline" className="break-all text-xs">
+                  {p.code}
+                </Badge>
+              </header>
+              <h4 className="text-sm font-semibold">Team assignments</h4>
               {ms.length === 0 ? (
                 <p className="text-xs text-muted-foreground">No team member assigned yet.</p>
               ) : (
-                <ul className="space-y-1 text-xs">
+                <ul className="space-y-2 text-sm">
                   {heads.map((m) => (
-                    <li key={m.id} className="flex items-center gap-2">
-                      <Badge variant="secondary" className="text-label">Head</Badge>
+                    <li
+                      key={m.id}
+                      className="flex flex-wrap items-center gap-2 rounded-lg bg-muted/30 px-2 py-1.5"
+                    >
+                      <Badge variant="secondary" className="text-label">
+                        Head
+                      </Badge>
                       {staffName(m.user_id)}
                       {editable ? (
-                        <button type="button" className="text-muted-foreground hover:text-destructive" onClick={() => removeMember.mutate(m.id)}>✕</button>
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          className="ml-auto size-8 text-muted-foreground hover:text-destructive"
+                          aria-label={"Remove " + staffName(m.user_id)}
+                          onClick={() => removeMember.mutate(m.id)}
+                        >
+                          <X className="size-4" />
+                        </Button>
                       ) : null}
                     </li>
                   ))}
                   {members.map((m) => (
-                    <li key={m.id} className="flex items-center gap-2">
-                      <Badge variant="outline" className="text-label">Member</Badge>
+                    <li
+                      key={m.id}
+                      className="flex flex-wrap items-center gap-2 rounded-lg bg-muted/30 px-2 py-1.5"
+                    >
+                      <Badge variant="outline" className="text-label">
+                        Member
+                      </Badge>
                       {staffName(m.user_id)}
-                      {myHeadIds.has(p.id) ? <Select value={m.backup_id ?? heads[0]?.user_id ?? ""} onValueChange={backup => setBackup.mutate({ member: m.id, backup })}><SelectTrigger aria-label={`Backup for ${staffName(m.user_id)}`} className="w-40"><SelectValue placeholder="Backup"/></SelectTrigger><SelectContent>{ms.map(person => <SelectItem key={person.id} value={person.user_id}>{staffName(person.user_id)}</SelectItem>)}</SelectContent></Select> : <span className="text-muted-foreground">Backup: {m.backup_id ? staffName(m.backup_id) : heads[0] ? staffName(heads[0].user_id) : '—'}</span>}
+                      {myHeadIds.has(p.id) ? (
+                        <Select
+                          value={m.backup_id ?? heads[0]?.user_id ?? ""}
+                          onValueChange={(backup) => setBackup.mutate({ member: m.id, backup })}
+                        >
+                          <SelectTrigger
+                            aria-label={`Backup for ${staffName(m.user_id)}`}
+                            className="w-40"
+                          >
+                            <SelectValue placeholder="Backup" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {ms.map((person) => (
+                              <SelectItem key={person.id} value={person.user_id}>
+                                {staffName(person.user_id)}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      ) : (
+                        <span className="text-muted-foreground">
+                          Backup:{" "}
+                          {m.backup_id
+                            ? staffName(m.backup_id)
+                            : heads[0]
+                              ? staffName(heads[0].user_id)
+                              : "—"}
+                        </span>
+                      )}
                       {editable ? (
-                        <button type="button" className="text-muted-foreground hover:text-destructive" onClick={() => removeMember.mutate(m.id)}>✕</button>
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          className="ml-auto size-8 text-muted-foreground hover:text-destructive"
+                          aria-label={"Remove " + staffName(m.user_id)}
+                          onClick={() => removeMember.mutate(m.id)}
+                        >
+                          <X className="size-4" />
+                        </Button>
                       ) : null}
                     </li>
                   ))}
                 </ul>
               )}
-              {vs.length ? (
-                <p className="text-xs text-muted-foreground">
-                  Vendors:{" "}
-                  {vs.map((v, i) => (
-                    <span key={v.id}>
-                      {i > 0 ? ", " : ""}
-                      {v.name}{v.note ? ` (${v.note})` : ""}
-                      {editable ? (
-                        <button type="button" className="ml-1 hover:text-destructive" onClick={() => removeVendor.mutate(v.id)}>✕</button>
-                      ) : null}
-                    </span>
-                  ))}
-                </p>
-              ) : null}
               {editable ? (
-                <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-2">
-                  <Select value={sel.user} onValueChange={(u) => setPick({ ...pick, [p.id]: { ...sel, user: u } })}>
-                    <SelectTrigger className="h-8 w-40"><SelectValue placeholder="Person" /></SelectTrigger>
+                <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
+                  <h4 className="basis-full text-sm font-semibold">Add a head or member</h4>
+                  <Select
+                    value={sel.user}
+                    onValueChange={(u) => setPick({ ...pick, [p.id]: { ...sel, user: u } })}
+                  >
+                    <SelectTrigger
+                      aria-label={"Select a person for " + p.name}
+                      className="min-w-32 flex-1"
+                    >
+                      <SelectValue placeholder="Person" />
+                    </SelectTrigger>
                     <SelectContent>
-                      {staff.filter((s) => s.status === "active" && !s.client_id).map((s) => (
-                        <SelectItem key={s.id} value={s.id}>{s.full_name}</SelectItem>
-                      ))}
+                      {staff
+                        .filter((s) => s.status === "active" && !s.client_id)
+                        .map((s) => (
+                          <SelectItem key={s.id} value={s.id}>
+                            {s.full_name}
+                          </SelectItem>
+                        ))}
                     </SelectContent>
                   </Select>
-                  <Select value={sel.role} onValueChange={(r) => setPick({ ...pick, [p.id]: { ...sel, role: r } })}>
-                    <SelectTrigger className="h-8 w-32"><SelectValue /></SelectTrigger>
+                  <Select
+                    value={sel.role}
+                    onValueChange={(r) => setPick({ ...pick, [p.id]: { ...sel, role: r } })}
+                  >
+                    <SelectTrigger aria-label={"Assignment role for " + p.name} className="w-28">
+                      <SelectValue />
+                    </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="head">Head</SelectItem>
                       <SelectItem value="team_member">Member</SelectItem>
@@ -818,30 +1001,69 @@ function PipelineTeams({ staff }: { staff: Member[] }) {
                     size="sm"
                     variant="outline"
                     disabled={!sel.user || addMember.isPending}
-                    onClick={() => addMember.mutate({ pipeline_id: p.id, user_id: sel.user, role: sel.role })}
+                    onClick={() =>
+                      addMember.mutate({ pipeline_id: p.id, user_id: sel.user, role: sel.role })
+                    }
                   >
                     Add
                   </Button>
-                  <Input
-                    className="h-8 w-32"
-                    placeholder="Vendor name"
-                    value={vendorName[p.id] ?? ""}
-                    onChange={(e) => setVendorName({ ...vendorName, [p.id]: e.target.value })}
-                  />
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={!(vendorName[p.id] ?? "").trim() || addVendor.isPending}
-                    onClick={() => {
-                      addVendor.mutate({ pipeline_id: p.id, name: vendorName[p.id]!.trim() });
-                      setVendorName({ ...vendorName, [p.id]: "" });
-                    }}
-                  >
-                    Add vendor
-                  </Button>
                 </div>
               ) : null}
-            </div>
+              <div className="space-y-2 border-t border-border/60 pt-3">
+                <h4 className="text-sm font-semibold">Vendors</h4>
+                {vs.length ? (
+                  <ul className="flex flex-wrap gap-2">
+                    {vs.map((v) => (
+                      <li
+                        key={v.id}
+                        className="inline-flex max-w-full items-center gap-1 rounded-lg bg-muted/40 px-2 py-1 text-xs"
+                      >
+                        <span className="break-words">
+                          {v.name}
+                          {v.note ? " (" + v.note + ")" : ""}
+                        </span>
+                        {editable ? (
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            className="size-7 shrink-0 hover:text-destructive"
+                            aria-label={"Remove vendor " + v.name}
+                            onClick={() => removeVendor.mutate(v.id)}
+                          >
+                            <X className="size-3.5" />
+                          </Button>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-xs text-muted-foreground">No vendors listed.</p>
+                )}
+                {editable ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Input
+                      aria-label={"Vendor name for " + p.name}
+                      className="min-w-28 flex-1"
+                      placeholder="Vendor name"
+                      value={vendorName[p.id] ?? ""}
+                      onChange={(e) => setVendorName({ ...vendorName, [p.id]: e.target.value })}
+                    />
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={!(vendorName[p.id] ?? "").trim() || addVendor.isPending}
+                      onClick={() => {
+                        addVendor.mutate({ pipeline_id: p.id, name: vendorName[p.id]!.trim() });
+                        setVendorName({ ...vendorName, [p.id]: "" });
+                      }}
+                    >
+                      Add vendor
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
+            </article>
           );
         })}
       </div>
