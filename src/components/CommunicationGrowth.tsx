@@ -13,6 +13,7 @@ import { monthLabel } from "@/lib/kpi";
 import {
   COMMUNICATION_LABELS,
   communicationMonths,
+  communicationTotals,
   type CommunicationMonth,
   type CommunicationSource,
 } from "@/lib/communication-growth";
@@ -41,17 +42,21 @@ export function OwnerCommunicationGrowth({
   source,
   month,
   clientId,
+  staff = false,
   actions,
 }: {
   source: CommunicationSource;
   month: string;
   clientId: string;
+  staff?: boolean;
   actions: ReactNode;
 }) {
   const query = useQuery({
-    queryKey: ["owner-communication-growth", clientId, source],
+    queryKey: [staff ? "staff-owner-communication-growth" : "owner-communication-growth", clientId, source],
     queryFn: async () => {
-      const { data, error } = await supabase.rpc("my_communication_growth", { _source: source });
+      const { data, error } = (staff
+        ? await supabase.rpc("staff_growth_source_history", { _source: source, _client: clientId })
+        : await supabase.rpc("my_communication_growth", { _source: source }));
       if (error) throw error;
       return (data ?? []) as unknown as PipelineGrowth[];
     },
@@ -69,7 +74,7 @@ export function OwnerCommunicationGrowth({
             <QueryError error={query.error} what="Travel Agent Connect results" />
           ) : query.isLoading ? (
             <p role="status" className="text-sm text-muted-foreground">
-              Loading approved Mailchimp results…
+              Loading synced Mailchimp results…
             </p>
           ) : (
             <p className="text-sm text-muted-foreground">
@@ -84,7 +89,7 @@ export function OwnerCommunicationGrowth({
     return (
       <div className="space-y-3">
         {actions}
-        <p className="text-sm text-muted-foreground">Loading approved monthly results…</p>
+        <p className="text-sm text-muted-foreground">Loading synced monthly results…</p>
       </div>
     );
   if (query.error)
@@ -153,7 +158,8 @@ function CommunicationGrowth({
       compare: new Set(pipeline.months.map((row) => row.mapping_id)).size <= 1,
     })),
   );
-  const visible = scope ? rows.filter((row) => includesMonth(scope.range, row.month)) : rows;
+  const visible = scope ? rows.filter((row) => includesMonth(scope.range, row.month)) : rows.filter((row) => row.month === month);
+  const totals = communicationTotals(visible);
   const email = source === "mailchimp";
   return (
     <GrowthDashboard
@@ -168,6 +174,7 @@ function CommunicationGrowth({
       start={pipeline.start_date}
       actions={actions}
       metrics={metrics}
+      cardValues={new Map(keys.map((key) => [key, totals[key] ?? null]))}
       primary={
         email
           ? emailKpiKeys.flatMap((key) => metrics.filter((metric) => metric.id === key))
@@ -182,7 +189,7 @@ function CommunicationGrowth({
           <MonthlyHistory
             rows={visible}
             keys={keys}
-            empty="No approved monthly results in this range."
+            empty="No synced monthly results in this range."
           />
         </GrowthDetails>
       ) : null}

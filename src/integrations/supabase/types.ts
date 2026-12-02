@@ -4264,6 +4264,132 @@ export type Database = {
           },
         ]
       }
+      kpi_daily_fetch_log: {
+        Row: {
+          attempt: number
+          daily_value_id: string
+          day: string
+          fetched_at: string
+          id: number
+          mapping_id: string
+          raw_data: Json
+          sample_number: number
+          state_after: string
+          values: Json
+        }
+        Insert: {
+          attempt: number
+          daily_value_id: string
+          day: string
+          fetched_at?: string
+          id?: number
+          mapping_id: string
+          raw_data?: Json
+          sample_number: number
+          state_after: string
+          values: Json
+        }
+        Update: {
+          attempt?: number
+          daily_value_id?: string
+          day?: string
+          fetched_at?: string
+          id?: number
+          mapping_id?: string
+          raw_data?: Json
+          sample_number?: number
+          state_after?: string
+          values?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "kpi_daily_fetch_log_daily_value_id_fkey"
+            columns: ["daily_value_id"]
+            isOneToOne: false
+            referencedRelation: "kpi_daily_values"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "kpi_daily_fetch_log_mapping_id_fkey"
+            columns: ["mapping_id"]
+            isOneToOne: false
+            referencedRelation: "kpi_source_mappings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      kpi_daily_values: {
+        Row: {
+          attempt: number
+          client_pipeline_id: string
+          created_at: string
+          day: string
+          fetch_count: number
+          fetched_at: string | null
+          id: string
+          locked_at: string | null
+          mapping_id: string
+          not_settled_at: string | null
+          same_answer_count: number
+          source: string
+          status: string
+          values: Json
+        }
+        Insert: {
+          attempt?: number
+          client_pipeline_id: string
+          created_at?: string
+          day: string
+          fetch_count?: number
+          fetched_at?: string | null
+          id?: string
+          locked_at?: string | null
+          mapping_id: string
+          not_settled_at?: string | null
+          same_answer_count?: number
+          source: string
+          status?: string
+          values?: Json
+        }
+        Update: {
+          attempt?: number
+          client_pipeline_id?: string
+          created_at?: string
+          day?: string
+          fetch_count?: number
+          fetched_at?: string | null
+          id?: string
+          locked_at?: string | null
+          mapping_id?: string
+          not_settled_at?: string | null
+          same_answer_count?: number
+          source?: string
+          status?: string
+          values?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "kpi_daily_values_client_pipeline_id_fkey"
+            columns: ["client_pipeline_id"]
+            isOneToOne: false
+            referencedRelation: "client_pipelines"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "kpi_daily_values_mapping_id_fkey"
+            columns: ["mapping_id"]
+            isOneToOne: false
+            referencedRelation: "kpi_source_mappings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      kpi_daily_sync_slots: {
+        Row: { slot: string; started_at: string }
+        Insert: { slot: string; started_at?: string }
+        Update: { slot?: string; started_at?: string }
+        Relationships: []
+      }
       kpi_source_history: {
         Row: {
           action: string
@@ -4312,6 +4438,7 @@ export type Database = {
           external_name: string
           id: string
           source: string
+          source_config: Json
         }
         Insert: {
           active?: boolean
@@ -4322,6 +4449,7 @@ export type Database = {
           external_name: string
           id?: string
           source: string
+          source_config?: Json
         }
         Update: {
           active?: boolean
@@ -4332,6 +4460,7 @@ export type Database = {
           external_name?: string
           id?: string
           source?: string
+          source_config?: Json
         }
         Relationships: [
           {
@@ -7476,6 +7605,18 @@ export type Database = {
         }
         Relationships: []
       }
+      google_ads_monthly_exports: {
+        Row: { client_id: string; month: string; account_total: Json; daily_totals: Json }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
+      meta_ads_monthly_exports: {
+        Row: { client_id: string; month: string; total_spend: number | null; lead_spend: number | null; leads: number | null; website_contacts: number | null }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       weekly_kpi_entries: {
         Row: {
           ad_spend: number
@@ -7587,6 +7728,8 @@ export type Database = {
         Args: { _key: string; _month: string; _pipeline: string }
         Returns: number
       }
+      staff_growth_source_history: { Args: { _source: string; _client: string }; Returns: Json }
+      staff_verified_ads: { Args: { _client_pipeline_id: string }; Returns: Json }
       _duty_working_on_or_before: { Args: { _d: string }; Returns: string }
       _finish_plan_exit: {
         Args: { _launch: string; _override?: string }
@@ -7901,7 +8044,7 @@ export type Database = {
         Returns: undefined
       }
       confirm_kpi_mapping: {
-        Args: { _cp: string; _external: string; _name: string; _source: string }
+        Args: { _cp: string; _external: string; _name: string; _source: string; _source_config?: Json }
         Returns: string
       }
       create_monthly_reports: { Args: { _month?: string }; Returns: number }
@@ -8140,6 +8283,17 @@ export type Database = {
         Args: { _actual: number; _direction: string; _target: number }
         Returns: number
       }
+      record_kpi_daily_observation: {
+        Args: {
+          _day: string
+          _fetched_at?: string
+          _mapping_id: string
+          _raw_data?: Json
+          _values: Json
+        }
+        Returns: Json
+      }
+      reopen_kpi_daily_value: { Args: { _id: string; _reason: string }; Returns: undefined }
       kpi_backentry_progress: { Args: { _at?: string }; Returns: Json }
       kpi_prev_actual: {
         Args: { _cp: string; _def: string; _month: string }
@@ -8273,6 +8427,7 @@ export type Database = {
       my_alcor_team: { Args: never; Returns: Json }
       my_client_id: { Args: never; Returns: string }
       my_communication_growth: { Args: { _source: string }; Returns: Json }
+      my_ads_source_growth: { Args: { _source: string }; Returns: Json }
       my_documents: { Args: never; Returns: Json }
       my_invoices: { Args: never; Returns: Json }
       my_google_ads_exports: { Args: Record<PropertyKey, never>; Returns: Json }

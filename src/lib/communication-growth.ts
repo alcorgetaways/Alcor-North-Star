@@ -22,7 +22,12 @@ export const COMMUNICATION_LABELS: Record<string, string> = {
   delivery_rate: "Delivery rate (%)",
   read_rate: "Read rate (%)",
 };
-const RATES = new Set(["open_rate", "click_rate", "delivery_rate", "read_rate"]);
+const RATE_COUNTS: Record<string, [string, string]> = {
+  open_rate: ["unique_opens", "emails_sent"],
+  click_rate: ["unique_clicks", "emails_sent"],
+  delivery_rate: ["messages_delivered", "messages_sent"],
+  read_rate: ["messages_read", "messages_delivered"],
+};
 export function ratio(
   numerator: number | null | undefined,
   denominator: number | null | undefined,
@@ -32,30 +37,36 @@ export function ratio(
     : Number(((100 * numerator) / denominator).toFixed(2));
 }
 
+/** Use the same approved counts for individual months and the selected range. */
+export function communicationTotals(rows: ReadonlyArray<{ values: Record<string, number | null> }>) {
+  const values: Record<string, number> = {};
+  const keys = new Set(rows.flatMap((row) => Object.keys(row.values)));
+  for (const key of keys) {
+    if (Object.hasOwn(RATE_COUNTS, key)) continue;
+    const counts = rows.map((row) => row.values[key]);
+    if (counts.every((count): count is number => typeof count === "number" && Number.isFinite(count))) {
+      values[key] = counts.reduce((sum, count) => sum + count, 0);
+    }
+  }
+  for (const [key, [numerator, denominator]] of Object.entries(RATE_COUNTS)) {
+    const value = ratio(values[numerator], values[denominator]);
+    if (value != null) values[key] = value;
+  }
+  return values;
+}
+
 /** Sum counts across confirmed profiles, then compute weighted rates from the counts. */
 export function communicationMonths(rows: CommunicationMonth[], now = new Date()): MonthValues[] {
-  const groups = new Map<string, Record<string, number>>();
+  const groups = new Map<string, CommunicationMonth[]>();
   for (const row of rows) {
     if (row.month > lastCompleteMonth(now)) continue;
-    const values = groups.get(row.month) ?? {};
-    for (const [key, value] of Object.entries(row.values)) {
-      if (!RATES.has(key) && value != null && Number.isFinite(value))
-        values[key] = (values[key] ?? 0) + value;
-    }
-    groups.set(row.month, values);
+    const entries = groups.get(row.month) ?? [];
+    entries.push(row);
+    groups.set(row.month, entries);
   }
   return [...groups]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([month, values]) => {
-      const rates = {
-        open_rate: ratio(values["unique_opens"], values["emails_sent"]),
-        click_rate: ratio(values["unique_clicks"], values["emails_sent"]),
-        delivery_rate: ratio(values["messages_delivered"], values["messages_sent"]),
-        read_rate: ratio(values["messages_read"], values["messages_delivered"]),
-      };
-      for (const [key, value] of Object.entries(rates)) if (value != null) values[key] = value;
-      return { month, values, ranks: {}, approved: true };
-    });
+    .map(([month, entries]) => ({ month, values: communicationTotals(entries), ranks: {}, approved: true }));
 }
 
 /** Monthly feeds cannot split a joining month into days; the joining month is After Alcor. */
@@ -83,4 +94,23 @@ export function sourceNameMatches(title: string, confirmedKeyword: string) {
       .replace(/[^a-z0-9]/g, "");
   const keyword = normalize(confirmedKeyword);
   return keyword.length >= 3 && normalize(title).includes(keyword);
+}
+
+const words = (value: string) => value.normalize("NFKD").replace(/\p{M}/gu, "")
+  .replace(/['’]/g, "").toLowerCase().match(/[a-z0-9]+/g) ?? [];
+
+export function communicationScopeMatches(source: CommunicationSource, title: string, scope: string, confirmed: string[]) {
+  const expected = words(scope).join(" ");
+  if (expected.length < 3) return false;
+  if (source === "outreachable") {
+    const group = title.toLowerCase().replace(/^salesnurture/, "").replace(/\d+$/, "");
+    const matches = [...new Set(confirmed)].filter((key) => words(group).join("") === words(key).join(""));
+    return matches.length === 1 && matches[0] === scope;
+  }
+  const subject = ` ${words(title).join(" ")} `;
+  const candidates = [...new Set(confirmed)].map((key) => ({ key, name: words(key).join(" ") }))
+    .filter(({ name }) => name.length >= 3 && subject.includes(` ${name} `))
+    .sort((a, b) => b.name.length - a.name.length);
+  const winner = candidates[0];
+  return winner?.key === scope && candidates[1]?.name.length !== winner.name.length;
 }

@@ -13,15 +13,15 @@ CREATE OR REPLACE FUNCTION public.queue_overdue_digest(_at timestamp with time z
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-DECLARE
-  r record;
-  i uuid;
+DECLARE 
+  r record; 
+  i uuid; 
   n int := 0;
   is_enabled boolean;
 BEGIN
   -- Check if global email sending is enabled in app_settings
   SELECT coalesce((value)::boolean, false) INTO is_enabled
-  FROM public.app_settings
+  FROM public.app_settings 
   WHERE key = 'email_sending_enabled';
 
   FOR r IN SELECT * FROM public.build_task_digests(_at) LOOP
@@ -44,16 +44,16 @@ BEGIN
       r.body,
       r.items,
       NOT coalesce(is_enabled, false),
-      CASE
-        WHEN r.email IS NULL THEN 'no_email'
-        WHEN NOT r.wants_email THEN 'opted_out'
+      CASE 
+        WHEN r.email IS NULL THEN 'no_email' 
+        WHEN NOT r.wants_email THEN 'opted_out' 
       END
     )
-    ON CONFLICT (user_id, slot_at) DO NOTHING
+    ON CONFLICT (user_id, slot_at) DO NOTHING 
     RETURNING id INTO i;
 
     IF i IS NOT NULL THEN
-      INSERT INTO public.notifications(user_id, title, body, link, kind)
+      INSERT INTO public.notifications(user_id, title, body, link, kind) 
       VALUES (r.user_id, r.subject, r.body, '/my-tasks', 'overdue_digest');
       n := n + 1;
     END IF;

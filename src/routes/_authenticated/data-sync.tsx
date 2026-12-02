@@ -22,9 +22,9 @@ export const Route = createFileRoute("/_authenticated/data-sync")({
   head: () => ({
     meta: [
       { title: "Data sync — Alcor North Star" },
-      { name: "description", content: "Confirmed Metricool, Localo, Mailchimp, and Outreachable profile mappings, monthly KPI imports and errors." },
+      { name: "description", content: "Manage Localo, Metricool, Google Ads, Meta Ads, Mailchimp, and Outreachable source mappings and sync history." },
       { property: "og:title", content: "Data sync — Alcor North Star" },
-      { property: "og:description", content: "Read-only KPI source mappings and sync history." },
+      { property: "og:description", content: "Manage marketing data source mappings and sync history." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -32,7 +32,7 @@ export const Route = createFileRoute("/_authenticated/data-sync")({
   component: DataSync,
 });
 
-type SourceType = "metricool" | "localo" | "mailchimp" | "outreachable";
+type SourceType = "metricool" | "localo" | "google_ads" | "meta_ads" | "mailchimp" | "outreachable";
 
 function getPipelineCode(s: SourceType) {
   switch (s) {
@@ -40,6 +40,9 @@ function getPipelineCode(s: SourceType) {
       return "social_media";
     case "localo":
       return "gbp";
+    case "google_ads":
+    case "meta_ads":
+      return "performance_marketing";
     case "mailchimp":
       return "email_marketing";
     case "outreachable":
@@ -53,6 +56,10 @@ function getSourceLabel(s: string) {
       return "Metricool";
     case "localo":
       return "Localo";
+    case "google_ads":
+      return "Google Ads";
+    case "meta_ads":
+      return "Meta Ads";
     case "mailchimp":
       return "Mailchimp";
     case "outreachable":
@@ -69,8 +76,9 @@ function DataSync() {
   const qc = useQueryClient();
 
   const [source, setSource] = useState<SourceType>("metricool");
-  const [profiles, setProfiles] = useState<Array<{ id: string; name: string }>>([]);
+  const [profiles, setProfiles] = useState<Array<{ id: string; name: string; config?: Record<string, string | string[]> }>>([]);
   const [choices, setChoices] = useState<Record<string, string>>({});
+  const [leadCampaigns, setLeadCampaigns] = useState<Record<string, string>>({});
   const [month, setMonth] = useState(() => latestCompleteMonth());
   const maxMonth = latestCompleteMonth();
   const [busy, setBusy] = useState(false);
@@ -127,7 +135,14 @@ function DataSync() {
     }
   }
 
-  async function confirm(p: { id: string; name: string }) {
+  function leadCampaignText(id: string) {
+    if (leadCampaigns[id] !== undefined) return leadCampaigns[id];
+    const config = mappings.find((mapping) => mapping.source === "meta_ads" && mapping.external_id === id)?.source_config;
+    const ids = config && typeof config === "object" && !Array.isArray(config) ? config["lead_campaign_ids"] : null;
+    return Array.isArray(ids) ? ids.join(", ") : "";
+  }
+
+  async function confirm(p: { id: string; name: string; config?: Record<string, string | string[]> }) {
     const cp =
       choices[p.id] ??
       suggestedMatch(
@@ -137,11 +152,17 @@ function DataSync() {
     if (!cp) throw new Error("Choose the hotel for this profile first");
     setConfirming(p.id);
     try {
+      const ids = source === "meta_ads" ? [...new Set(leadCampaignText(p.id).split(/[,\s]+/).filter(Boolean))].sort() : [];
+      if (ids.length > 50 || ids.some((id) => !/^\d+$/.test(id))) {
+        throw new Error("Enter up to 50 numeric Meta lead campaign IDs.");
+      }
+      const config = { ...p.config, ...(source === "meta_ads" ? { lead_campaign_ids: ids } : {}) };
       const { error } = await supabase.rpc("confirm_kpi_mapping", {
         _source: source,
         _external: p.id,
         _name: p.name,
         _cp: cp,
+        _source_config: config,
       });
       if (error) throw error;
       toast.success("Mapping confirmed");
@@ -244,6 +265,8 @@ function DataSync() {
           <SelectContent>
             <SelectItem value="metricool">Metricool</SelectItem>
             <SelectItem value="localo">Localo</SelectItem>
+            <SelectItem value="google_ads">Google Ads</SelectItem>
+            <SelectItem value="meta_ads">Meta Ads</SelectItem>
             <SelectItem value="mailchimp">Mailchimp</SelectItem>
             <SelectItem value="outreachable">Outreachable</SelectItem>
           </SelectContent>
@@ -252,14 +275,16 @@ function DataSync() {
           <RefreshCw className="mr-2 h-4 w-4" />
           Refresh profiles
         </Button>
-        <Input
+        {source !== "google_ads" && source !== "meta_ads" ? <Input
           type="month"
           className="w-44"
           max={maxMonth}
           value={month}
           onChange={(e) => setMonth(e.target.value && e.target.value <= maxMonth ? e.target.value : maxMonth)}
-        />
+        /> : null}
       </div>
+      {source === "meta_ads" ? <p className="text-sm text-muted-foreground">Enter the lead campaign IDs from Ads Manager to show cost per lead using spend and results from the same campaigns. Website contacts are reported separately.</p> : null}
+      {source === "google_ads" || source === "meta_ads" ? <p className="text-sm text-muted-foreground">Daily collection starts from the hotel pipeline start date after the private scheduled hook is enabled. Ads accounts must report in INR and Asia/Kolkata so daily dates and rupee totals are accurate.</p> : null}
       {failure && (
         <p role="alert" className="text-destructive">
           {failure}
@@ -298,6 +323,16 @@ function DataSync() {
               </Select>
             ),
           },
+          ...(source === "meta_ads" ? [{
+            key: "leadCampaigns",
+            header: "Lead campaign IDs",
+            render: (p: (typeof profiles)[number]) => <Input
+              aria-label={`Lead campaign IDs for ${p.name}`}
+              placeholder="Optional · comma-separated"
+              value={leadCampaignText(p.id)}
+              onChange={(event) => setLeadCampaigns((current) => ({ ...current, [p.id]: event.target.value }))}
+            />,
+          }] : []),
           {
             key: "confirm",
             header: "Confirmation",
@@ -338,8 +373,11 @@ function DataSync() {
           },
           {
             key: "fetch",
-            header: "Monthly pull",
+            header: source === "google_ads" || source === "meta_ads" ? "Daily collection" : "Monthly pull",
             render: (m) => (
+              source === "google_ads" || source === "meta_ads" ? (
+                <span className="text-sm text-muted-foreground">Starts with the private daily scheduler</span>
+              ) :
               <div className="flex flex-wrap gap-2">
                 <ConfirmButton
                   variant="outline"

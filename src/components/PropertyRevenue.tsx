@@ -1,12 +1,14 @@
+import { PeriodBar, usePeriod } from "@/components/PerformancePeriodBar";
+import { PropertyFilter } from "@/components/PropertyFilter";
 import { Fragment, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { currency } from "@/lib/kpi";
-import { fyMonths } from "@/lib/bookings-import";
+import { fyMonths, fyOf } from "@/lib/bookings-import";
 import { cn } from "@/lib/utils";
 
 type PropMonth = { month: string; booked: number; goal: number | null; direct_billed: number | null; ota_billed: number | null; billing_notes: string | null };
@@ -14,37 +16,57 @@ type PropRow = { client_id: string; hotel_name: string; client_code: string | nu
 
 const monthLabel = (m: string) => new Date(`${m}T00:00:00Z`).toLocaleDateString("en-IN", { month: "short", year: "2-digit", timeZone: "UTC" });
 
-export function usePropertyMonths(fy: number) {
-  return useQuery({
+function propertyMonthsQuery(fy: number) {
+  return {
     queryKey: ["rd-property-months", fy],
     queryFn: async () => {
       const { data, error } = await supabase.rpc("rd_property_months", { _fy: fy });
       if (error) throw error;
       return data as unknown as PropRow[];
     },
-  });
+  };
 }
 
 /** Booked basis (stay month, from the bookings ledger) next to checkout basis (typed direct + OTA billing). */
-export function PropertyRevenueBasis({ fy }: { fy: number }) {
-  const { data = [], error } = usePropertyMonths(fy);
-  const months = fyMonths(fy);
+export function PropertyRevenueBasis() {
+  const period = usePeriod();
+  const months = period.months;
+  const [property, setProperty] = useState("");
+  const years = [...new Set(months.map(fyOf))];
+  const queries = useQueries({ queries: years.map(propertyMonthsQuery) });
+  const loading = queries.some((query) => query.isPending);
+  const error = queries.find((query) => query.error)?.error;
+  const properties = new Map<string, PropRow>();
+  for (const query of queries) for (const row of query.data ?? []) {
+    const existing = properties.get(row.client_id);
+    const selectedMonths = row.months.filter(({ month }) => months.includes(month));
+    properties.set(row.client_id, { ...row, months: [...(existing?.months ?? []), ...selectedMonths] });
+  }
+  const options = [...properties.values()].sort((a, b) => a.hotel_name.localeCompare(b.hotel_name));
+  const selected = properties.get(property) ?? options[0];
+  const data = selected && !loading && !error ? [selected] : [];
   return (
     <section className="card-surface overflow-x-auto">
       <div className="px-4 pt-3">
-        <h3 className="text-card-title font-semibold">Property revenue — FY {fy}-{String(fy + 1).slice(2)} (Apr–Mar)</h3>
+        <h3 className="text-card-title font-semibold">Property revenue</h3>
         <p className="text-xs text-muted-foreground">
           <b>Booked basis</b> = BOOKED deals from the bookings ledger by stay month, against the property goal.{" "}
           <b>Checkout basis</b> = direct + OTA billing at checkout, as entered below. Blank means not entered yet.
         </p>
         {error ? <p className="text-xs text-destructive">{(error as Error).message}</p> : null}
       </div>
-      <table className="mt-2 w-full min-w-[1300px] text-small">
+      <div className="p-4">
+        <PeriodBar p={period} showComparison={false}>
+          {selected ? <PropertyFilter selectedId={selected.client_id} onSelect={setProperty} showInternalToggle={false}
+            options={options.map((row) => ({ id: row.client_id, name: row.hotel_name, internal: false }))} /> : null}
+        </PeriodBar>
+      </div>
+      <table className="mt-2 w-full text-small" style={{ minWidth: Math.max(480, 250 + months.length * 90) }}>
         <thead><tr className="border-b border-border/70 bg-muted/40 text-muted-foreground">
           <th className="px-3 py-2 text-left font-medium">Property</th>
           <th className="px-2 text-left font-medium">Basis</th>
           {months.map((m) => <th key={m} className="px-2 text-right font-medium">{monthLabel(m)}</th>)}
-          <th className="px-2 text-right font-medium">FY total</th>
+          <th className="px-2 text-right font-medium">Period total</th>
         </tr></thead>
         <tbody>
           {data.map((p) => {
@@ -60,17 +82,23 @@ export function PropertyRevenueBasis({ fy }: { fy: number }) {
                     {p.client_code ? <span className="mr-1 text-muted-foreground">{p.client_code}</span> : null}{p.hotel_name}
                   </td>
                   <td className="px-2 py-1.5 text-muted-foreground">Booked basis</td>
-                  {p.months.map((m) => (
+                  {months.map((month) => {
+                    const m = p.months.find((row) => row.month === month);
+                    if (!m) return <td key={month} className="px-2 py-1.5 text-right">—</td>;
+                    return (
                     <td key={m.month} className="px-2 py-1.5 text-right tabular-nums">
                       <div>{currency(m.booked)}</div>
                       {m.goal != null ? <div className={cn("text-label", Number(m.booked) >= Number(m.goal) ? "text-success" : "text-muted-foreground")}>goal {currency(m.goal)}</div> : null}
                     </td>
-                  ))}
+                  ); })}
                   <td className="px-2 py-1.5 text-right font-medium tabular-nums">{currency(tb)}{tg ? <div className="text-label text-muted-foreground">goal {currency(tg)}</div> : null}</td>
                 </tr>
                 <tr className="border-b border-border/40 align-top">
                   <td className="px-2 py-1.5 text-muted-foreground">Checkout basis</td>
-                  {p.months.map((m) => (
+                  {months.map((month) => {
+                    const m = p.months.find((row) => row.month === month);
+                    if (!m) return <td key={month} className="px-2 py-1.5 text-right">—</td>;
+                    return (
                     <td key={m.month} className="px-2 py-1.5 text-right tabular-nums" title={m.billing_notes ?? undefined}>
                       {billed(m) == null ? <span className="text-muted-foreground">—</span> : (
                         <Fragment key={p.client_id}>
@@ -79,13 +107,13 @@ export function PropertyRevenueBasis({ fy }: { fy: number }) {
                         </Fragment>
                       )}
                     </td>
-                  ))}
+                  ); })}
                   <td className="px-2 py-1.5 text-right font-medium tabular-nums">{anyBilled ? currency(tc) : "—"}</td>
                 </tr>
               </Fragment>
             );
           })}
-          {!data.length ? <tr><td colSpan={15} className="py-6 text-center text-muted-foreground">No bookings, goals or checkout billing this financial year yet.</td></tr> : null}
+          {!data.length ? <tr><td colSpan={months.length + 3} className="py-6 text-center text-muted-foreground">{loading ? "Loading property revenue…" : "No property revenue to show for this period."}</td></tr> : null}
         </tbody>
       </table>
     </section>

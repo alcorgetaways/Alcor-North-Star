@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { BarChart3, Building2, Globe, Megaphone, MessageCircle } from "lucide-react";
 import { useGrowthRange } from "@/hooks/use-growth-range";
-import { includesDate, includesMonth, monthEnd, plusDays } from "@/lib/reporting-range";
+import { includesDate, includesMonth, monthEnd, plusDays, reportingMonths } from "@/lib/reporting-range";
 import { GrowthDashboard } from "@/components/GrowthDashboard";
 import { growthMetrics } from "@/lib/owner-monthly-performance";
 import { OwnerAdsChart } from "@/components/OwnerAdsChart";
@@ -19,13 +19,11 @@ import {
   formatAdsDecimal,
   googleAdsMetrics,
   googleAdsRange,
-  sumAdsTotals,
   type GoogleAdsExport,
 } from "@/lib/google-ads-export";
-import { inr, int } from "@/lib/format";
+import { inr } from "@/lib/format";
 import { monthLabel } from "@/lib/kpi";
 import { ownerAdsMain } from "@/lib/main-kpis";
-import { sumReported } from "@/lib/owner-monthly-performance";
 
 export function GrowthDetails({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -102,6 +100,16 @@ function MonthlyRows({ rows, fields }: { rows: GrowthRecord[]; fields: GrowthFie
     />
   );
 }
+
+export const otaGrowthFields: GrowthField[] = [
+  { id: "bookings", name: "Bookings", primary: true, aggregation: "sum" },
+  { id: "revenue", name: "Revenue", type: "currency", primary: true, aggregation: "sum" },
+  { id: "conversion_rate", name: "Conversion rate", type: "percentage", primary: true, aggregation: "average" },
+  { id: "ranking", name: "Average ranking", primary: true, aggregation: "average" },
+  { id: "live_channels", name: "Live channels" },
+  { id: "content_score", name: "Content score" },
+  { id: "reputation_score", name: "Reputation" },
+];
 
 export function OwnerRecordGrowth({
   clientId,
@@ -198,30 +206,59 @@ const googleFields = [
   { id: "cpa", name: "Cost per conversion", type: "currency-precise" },
 ];
 
+export type OwnerAdsSource = "google_ads" | "meta_ads";
+export type OwnerAdsSourceRow = { month: string; values: Record<string, number | null> };
+
 export function OwnerAdsGrowth({
   clientId,
   month,
   actions,
   weeks,
   googleExports = [],
-}: Props & { weeks: AdWeek[]; googleExports?: GoogleAdsExport[] | undefined }) {
+  approvedAds,
+}: Props & {
+  weeks: AdWeek[];
+  googleExports?: GoogleAdsExport[] | undefined;
+  approvedAds?: Record<OwnerAdsSource, OwnerAdsSourceRow[]> | undefined;
+}) {
   const scope = useGrowthRange();
   const [selection, setSelection] = useState("");
   const pipeline = useGrowthPipeline(clientId, "performance_marketing");
-  const nameOf = (channel: string) =>
-    channel === "google" ? "Google Ads" : channel === "meta" ? "Meta Ads" : channel;
-  const channels = [
-    ...new Set([...weeks.map((row) => nameOf(row.channel ?? "google")), "Google Ads"]),
-  ];
-  const channel = channels.includes(selection) ? selection : (channels[0] ?? "");
-  const channelWeeks = weeks.filter((row) => nameOf(row.channel ?? "google") === channel);
-  const scoped = scope
-    ? channelWeeks.filter(
-        (row) =>
-          includesDate(scope.range, row.week_start) &&
-          includesDate(scope.range, plusDays(row.week_start, 6)),
-      )
-    : channelWeeks;
+  const channels = ["Google Ads", "Meta Ads"];
+  const channel = selection === "Meta Ads" ? "Meta Ads" : "Google Ads";
+  const adsSource = channel === "Google Ads" ? "google_ads" : "meta_ads";
+  const sourceMonthly: GrowthRecord[] = (() => {
+    const byMonth = new Map<string, Record<string, number | null>>();
+    for (const row of approvedAds?.[adsSource] ?? []) {
+      const values = byMonth.get(row.month) ?? {};
+      for (const [key, value] of Object.entries(row.values ?? {})) {
+        if (typeof value !== "number" || !Number.isFinite(value)) {
+          values[key] = null;
+        } else if (values[key] !== null) {
+          values[key] = (values[key] ?? 0) + value;
+        }
+      }
+      byMonth.set(row.month, values);
+    }
+    return [...byMonth].sort(([a], [b]) => a.localeCompare(b)).map(([period, values]) => {
+      const conversions = values["conversions"];
+      const leads = values["leads"];
+      return {
+        month: period,
+        channel,
+        metrics: {
+          ...values,
+          cpa: conversions && conversions > 0 && values["spend"] != null ? values["spend"] / conversions : null,
+          cost_per_lead: leads && leads > 0 && values["lead_spend"] != null ? values["lead_spend"] / leads : null,
+        },
+      };
+    });
+  })();
+  const channelWeeks = weeks.filter((row) => (row.channel ?? "google") === (adsSource === "google_ads" ? "google" : "meta"));
+  const range = scope?.range ?? { from: month, to: monthEnd(month) };
+  const scoped = channelWeeks.filter((row) =>
+    includesDate(range, row.week_start) && includesDate(range, plusDays(row.week_start, 6)),
+  );
   const adMonths = (weeks: AdWeek[]) => {
     const byMonth = new Map<string, AdWeek[]>();
     for (const row of weeks) {
@@ -239,111 +276,134 @@ export function OwnerAdsGrowth({
       };
     });
   };
-  const rows = adMonths(scoped);
-  const metrics = growthMetrics(
-    adMonths(channelWeeks),
-    adFields.map((field) => ({
-      ...field,
-      value: (row: GrowthRecord) => row.metrics[field.id],
-      compare: false,
-    })),
-  );
-  const spend = sumReported(scoped.map((row) => row.ad_spend));
-  const leads = sumReported(scoped.map((row) => row.leads));
-  const selectedKpis = ownerAdsMain(scoped);
-  const cardValues = new Map(
-    adFields.map((field, index) => [field.id, selectedKpis[index]?.value ?? null]),
-  );
+  const liveAds = { id: "campaigns", name: "Live ads", values: new Map<string, number>() };
+  const campaigns = ownerAdsMain(scoped)[0]?.value ?? null;
+  const weeklyBreakdown = scoped.length ? (
+    <GrowthDetails title="Staff-reported weekly leads and cost per lead">
+      <OwnerAdsChart weeks={scoped} start={pipeline.data?.start ?? null} />
+      <MonthlyRows rows={adMonths(scoped)} fields={adFields} />
+    </GrowthDetails>
+  ) : null;
   const controls = (
     <>
       {actions}
       <ChannelSelect channels={channels} channel={channel} onChange={setSelection} />
     </>
   );
-  const range = scope?.range ?? { from: month, to: monthEnd(month) };
+  const earliestMonth = [
+    ...channelWeeks.map((row) => row.week_start),
+    ...sourceMonthly.map((row) => row.month),
+    ...(channel === "Google Ads" ? googleExports.map((row) => row.month) : []),
+  ].sort()[0] ?? month;
+  const requestedMonths = reportingMonths(range, earliestMonth, true);
+  const coversRange = (available: GrowthRecord[]) =>
+    requestedMonths.length > 0 &&
+    requestedMonths.every((period) => available.some((row) => row.month === period));
+  const sumComplete = (values: Array<number | null | undefined>) =>
+    values.length && values.every((value): value is number => typeof value === "number" && Number.isFinite(value))
+      ? values.reduce((sum, value) => sum + value, 0)
+      : null;
   const verified = channel === "Google Ads" ? googleAdsRange(googleExports, range) : [];
   if (channel === "Google Ads") {
-    const totals = googleAdsMetrics(sumAdsTotals(verified.map((row) => row.totals)));
-    const rows = verified.map((row) => ({
-      month: row.month,
-      channel,
-      metrics: googleAdsMetrics(row.totals),
-    }));
-    const history = googleExports.map((row) => ({
-      month: row.month,
-      metrics: googleAdsMetrics(row.accountTotal),
-    }));
+    const historyByMonth = new Map(sourceMonthly.map((row) => [row.month, row]));
+    for (const row of googleExports) {
+      historyByMonth.set(row.month, { month: row.month, channel, metrics: googleAdsMetrics(row.accountTotal) });
+    }
+    const rowsByMonth = new Map<string, GrowthRecord>(verified.map((row) => [
+      row.month, { month: row.month, channel, metrics: googleAdsMetrics(row.totals) },
+    ]));
+    const approvedInRange = sourceMonthly.filter((row) => includesMonth(range, row.month));
+    for (const row of approvedInRange) {
+      if (!rowsByMonth.has(row.month)) rowsByMonth.set(row.month, row);
+    }
+    const rows = [...rowsByMonth.values()].sort((a, b) => a.month.localeCompare(b.month));
+    const covered = coversRange(rows);
+    const total = (key: string) => covered ? sumComplete(rows.map((row) => row.metrics[key])) : null;
+    const totals = {
+      clicks: total("clicks"),
+      impressions: total("impressions"),
+      conversions: total("conversions"),
+      spend: total("spend"),
+    };
+    const cpa = totals.conversions != null && totals.conversions > 0 && totals.spend != null
+      ? totals.spend / totals.conversions : null;
     const sourceMetrics = growthMetrics(
-      history,
+      [...historyByMonth.values()],
       googleFields.map((field) => ({
         ...field,
-        value: (row) => row.metrics[field.id as keyof typeof totals],
+        value: (row) => row.metrics[field.id],
         compare: false,
       })),
     );
     return (
       <GrowthDashboard
         title={channel}
-        weekly
+        weekly={Boolean(googleExports.length)}
         icon={<BarChart3 />}
         month={month}
         start={pipeline.data?.start ?? null}
         actions={controls}
         metrics={sourceMetrics}
-        cardValues={new Map(verified.length ? Object.entries(totals) : [])}
+        compactCards
+        primary={[liveAds, ...sourceMetrics]}
+        cardValues={new Map(Object.entries({ campaigns, ...totals, cpa }))}
       >
-        <p className="text-sm text-muted-foreground">
-          {verified.length
-            ? `Verified Google Ads data for ${verified.map((row) => monthLabel(row.month)).join(", ")} within the selected dates.`
-            : "Verified Google Ads figures are unavailable for the selected dates."}
-        </p>
+        {!covered ? (
+          <p className="text-sm text-muted-foreground">
+            {rows.length
+              ? "Verified Google Ads figures cover only part of the selected dates. Available figures are in the breakdown."
+              : "Verified Google Ads figures are unavailable for the selected dates."}
+          </p>
+        ) : null}
         {rows.length ? (
           <GrowthDetails title="Google Ads breakdown">
             <MonthlyRows rows={rows} fields={googleFields} />
           </GrowthDetails>
         ) : null}
-        {scoped.length ? (
-          <GrowthDetails title="Staff-reported weekly leads and cost per lead">
-            <OwnerAdsChart weeks={scoped} />
-          </GrowthDetails>
-        ) : null}
+        {weeklyBreakdown}
       </GrowthDashboard>
     );
   }
-  return (
-    <GrowthDashboard
-      title={channel || "Performance Marketing"}
-      subtitle="Approved reporting weeks fully within the selected dates, grouped by their starting month."
-      weekly
-      icon={<BarChart3 />}
-      month={month}
-      start={pipeline.data?.start ?? null}
-      metrics={metrics}
-      cardValues={cardValues}
-      actions={controls}
-      summary={
-        scoped.length
-          ? `Selected reporting weeks: ${inr(spend)} spent · ${int(leads)} leads · ${scoped.length} reporting weeks`
-          : null
-      }
-      status={
-        pipeline.isError ? (
-          <p role="alert" className="text-xs text-destructive">
-            The onboarding date could not be loaded.
-          </p>
-        ) : null
-      }
-    >
-      {scoped.length ? (
-        <GrowthDetails title="Weekly leads and cost per lead">
-          <OwnerAdsChart weeks={scoped} />
-        </GrowthDetails>
-      ) : null}
-      {rows.length ? (
-        <GrowthDetails title="Monthly breakdown">
-          <MonthlyRows rows={rows} fields={adFields} />
-        </GrowthDetails>
-      ) : null}
-    </GrowthDashboard>
-  );
+  const fields = [
+    { id: "spend", name: "Total ad spend", type: "currency-precise" },
+    { id: "lead_spend", name: "Lead campaign spend", type: "currency-precise" },
+    { id: "leads", name: "Lead results" },
+    { id: "cost_per_lead", name: "Cost per lead", type: "currency-precise" },
+    { id: "website_contacts", name: "Website contact conversions" },
+    { id: "clicks", name: "Clicks" },
+    { id: "impressions", name: "Impressions" },
+  ];
+  const inRange = sourceMonthly.filter((row) => includesMonth(range, row.month));
+  const covered = coversRange(inRange);
+  const total = (key: string) => covered ? sumComplete(inRange.map((row) => row.metrics[key])) : null;
+  const periodSpend = total("lead_spend");
+  const periodLeads = total("leads");
+  const totals = Object.fromEntries(fields.map((field) => [field.id,
+    field.id === "cost_per_lead"
+      ? periodSpend != null && periodLeads != null && periodLeads > 0 ? periodSpend / periodLeads : null
+      : total(field.id)
+  ]));
+  const sourceMetrics = growthMetrics(sourceMonthly, fields.map((field) => ({
+    ...field,
+    value: (row: GrowthRecord) => row.metrics[field.id],
+    compare: false,
+  })));
+  return <GrowthDashboard title={channel} icon={<BarChart3 />} month={month} start={pipeline.data?.start ?? null}
+    metrics={sourceMetrics} compactCards
+    primary={[liveAds, ...sourceMetrics.filter(({ id }) => id !== "website_contacts" && id !== "clicks" && id !== "impressions")]}
+    cardValues={new Map(Object.entries({ campaigns, ...totals }))} actions={controls}>
+    {!covered ? (
+      <p className="text-sm text-muted-foreground">
+        {inRange.length
+          ? "Verified Meta Ads figures cover only part of the selected dates. Available months are in the breakdown."
+          : "Verified Meta Ads figures are unavailable for the selected dates."}
+      </p>
+    ) : null}
+    {inRange.length ? (
+      <GrowthDetails title="Verified Meta Ads monthly breakdown">
+        <MonthlyRows rows={inRange} fields={fields} />
+      </GrowthDetails>
+    ) : null}
+    {weeklyBreakdown}
+  </GrowthDashboard>;
 }

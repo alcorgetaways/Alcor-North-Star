@@ -33,4 +33,8 @@ describe("verified Google Ads exports", () => {
     ]);
     expect(googleAdsRange([october], { from: "2026-09-01", to: "2026-09-30" })).toEqual([]);
   });
+
+  it("withholds a partial-range subtotal if a selected day is missing", () => {
+    expect(googleAdsRange([october], { from: "2026-10-30", to: "2026-10-31" })).toEqual([]);
+  });
 });

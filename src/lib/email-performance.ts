@@ -11,6 +11,12 @@ export function emailDelta(current: number | null, previous: number | null, type
   return ((current - previous) / Math.abs(previous)) * 100;
 }
 
+/** Keep onboarding at the center of a continuous time axis, even with one-sided history. */
+export function onboardingTimeDomain(first: number, end: number, marker: number | null): [number, number] {
+  if (marker == null) return [first, end];
+  const radius = Math.max(Math.abs(marker - first), Math.abs(end - marker));
+  return [marker - radius, marker + radius];
+}
 export function buildEmailTimeline(
   months: string[],
   values: ReadonlyMap<string, number> | undefined,
@@ -26,11 +32,9 @@ export function buildEmailTimeline(
   const last = months.at(-1)!;
   const end = new Date(last);
   end.setUTCMonth(end.getUTCMonth() + 1);
-  const domain = [Date.parse(first), end.getTime()] as [number, number];
-  const marker =
-    start && Date.parse(start) >= domain[0] && Date.parse(start) < domain[1]
-      ? Date.parse(start)
-      : null;
+  const startTime = start ? Date.parse(start) : NaN;
+  const marker = Number.isFinite(startTime) ? startTime : null;
+  const domain = onboardingTimeDomain(Date.parse(first), end.getTime(), marker);
   const difference = (a: string, b: string) =>
     (Number(a.slice(0, 4)) - Number(b.slice(0, 4))) * 12 +
     Number(a.slice(5, 7)) -
@@ -39,7 +43,7 @@ export function buildEmailTimeline(
   const points = months.map((month) => {
     const value = values?.get(month) ?? null;
     const point = {
-      date: Date.parse(month),
+      date: splitMonth && month === startMonth && marker != null ? marker : Date.parse(month),
       before: null as number | null,
       after: null as number | null,
       other: null as number | null,

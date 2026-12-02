@@ -192,3 +192,12 @@ export function copyReportPayload(payload: InfluencerPayload): InfluencerPayload
   // Keep programme-to-date measurements with their snapshot date, never label them as monthly flows.
   return influencerPayloadSchema.parse(structuredClone(payload));
 }
+export function reportPayloadChanged(current: InfluencerPayload, saved: unknown): boolean {
+  // The database returns the saved jsonb with its keys in a different order, so compare parsed values, never the raw text.
+  const canonical = (value: unknown) => {
+    const parsed = influencerPayloadSchema.safeParse(value);
+    return parsed.success ? JSON.stringify(parsed.data) : null;
+  };
+  const draft = canonical(current);
+  return draft === null || draft !== canonical(saved);
+}

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, MapPin, Users } from "lucide-react";
+import { MapPin, Users } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { GrowthDashboard } from "@/components/GrowthDashboard";
 import { GrowthDetails } from "@/components/OwnerGrowthPanels";
@@ -11,7 +11,7 @@ import { includesMonth, reportingMonths } from "@/lib/reporting-range";
 import { growthMetrics } from "@/lib/owner-monthly-performance";
 import { int } from "@/lib/format";
 import { monthLabel } from "@/lib/kpi";
-import { ownerSourceProfiles, profilesOver, type OwnerSourceHistory } from "@/lib/source-analytics";
+import { lastCompleteMonth, ownerSourceProfiles, profilesOver, socialAudienceMovement, type OwnerSourceHistory } from "@/lib/source-analytics";
 import { mainSourceMetrics } from "@/lib/source-metrics";
 import {
   Select,
@@ -51,12 +51,14 @@ export function OwnerSourceDashboard({
   source,
   clientId,
   month,
+  staff = false,
   actions,
   children,
 }: {
   source: "localo" | "metricool";
   clientId: string;
   month: string;
+  staff?: boolean;
   actions: ReactNode;
   children?: ReactNode;
 }) {
@@ -65,12 +67,33 @@ export function OwnerSourceDashboard({
   const localo = source === "localo";
   const pipeline = useGrowthPipeline(clientId, localo ? "gbp" : "social_media");
   const q = useQuery({
-    queryKey: ["owner-source-history", clientId, source],
+    queryKey: [staff ? "staff-owner-source-history" : "owner-source-history", clientId, source, ...(staff ? [pipeline.data?.id, month] : [])],
+    enabled: !staff || !pipeline.isPending,
     staleTime: 60_000,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc("my_marketing_source_history", {
-        _source: source,
-      });
+      const { data, error } = (staff
+        ? await supabase.rpc("staff_growth_source_history", { _source: source, _client: clientId })
+        : await supabase.rpc("my_marketing_source_history", { _source: source }));
+      // The staff preview can use the existing RLS-scoped read during migration rollout.
+      if (staff && error?.code === "PGRST202") {
+        const { id, start } = pipeline.data ?? {};
+        if (!id) return [];
+        const { data: rows, error: fallbackError } = await supabase.rpc("source_profile_monthly", {
+          _source: source,
+          _from: "0001-01-01",
+          _to: lastCompleteMonth().slice(0, 7) + "-01",
+        });
+        if (fallbackError) throw fallbackError;
+        return [{
+          client_pipeline_id: id,
+          start_date: start,
+          months: (rows ?? []).filter((row) => row.client_pipeline_id === id).map((row) => ({
+            month: row.month,
+            mapping_id: row.mapping_id,
+            values: row.vals,
+          })),
+        }] as unknown as OwnerSourceHistory;
+      }
       if (error) throw error;
       return (data ?? []) as unknown as OwnerSourceHistory;
     },
@@ -83,40 +106,63 @@ export function OwnerSourceDashboard({
   const value = (m: string, key: string) => profilesOver(profiles, [m], key);
   const socialKeys = keys.filter((key) => key.startsWith(`${socialPlatform}.`));
   const channelValue = (month: string, key: string) => value(month, `${socialPlatform}.${key}`);
-  const audienceLabel = socialPlatform === "youtube" ? "Subscribers" : "Followers";
+  const audienceLabel = socialPlatform === "youtube" ? "Total subscribers" : "Total followers";
+  const audienceTotal = (month: string) => channelValue(month, "followers");
   const contentFormats = socialPlatform === "instagram" || socialPlatform === "facebook"
     ? SOCIAL_CONTENT_FORMATS
     : [{ key: "posts", label: socialPlatform === "youtube" ? "Videos" : "Pins" }];
   const formatValue = (month: string, format: string, metric: string) =>
     value(month, `${socialPlatform}.${format}_${metric}`);
-  const engagementRate = (month: string, format: string) => formatValue(month, format, "engagement");
-  const monthlyEngagementRate = (month: string) => {
-    const rates = contentFormats
-      .map(({ key }) => engagementRate(month, key))
-      .filter((rate): rate is number => rate != null);
-    return rates.length ? rates.reduce((sum, rate) => sum + rate, 0) / rates.length : null;
+  const completeSum = (values: Array<number | null>) =>
+    values.length && values.every((value): value is number => value != null) ? values.reduce((a, b) => a + b, 0) : null;
+  const engagementCoverage = (months: string[], formats = contentFormats) => {
+    let incomplete = false;
+    let weighted = 0;
+    let count = 0;
+    for (const month of months) {
+      const rows = profiles.flatMap((profile) => profile.filter((row) =>
+        row.month === month && Object.keys(row.values).some((key) => key.startsWith(`${socialPlatform}.`))));
+      if (!rows.length) incomplete = true;
+      for (const row of rows) for (const { key } of formats) {
+        const published = row.values[`${socialPlatform}.${key}`];
+        const rate = row.values[`${socialPlatform}.${key}_engagement`];
+        if (published == null || (published > 0 && rate == null)) incomplete = true;
+        if (published != null && published > 0 && rate != null) {
+          count += published;
+          weighted += published * rate;
+        }
+      }
+    }
+    return { rate: count ? weighted / count : null, incomplete, count };
   };
+  const reportedViews = (month: string) =>
+    (socialPlatform === "youtube" ? channelValue(month, "period_content_views") : null) ??
+    channelValue(month, "publication_views") ??
+    completeSum(contentFormats.map(({ key }) => formatValue(month, key, "views"))) ??
+    channelValue(month, "content_views");
   const socialFields = [
     {
       key: "social_publications",
       label: "Publications",
       read: (month: string) =>
-        channelValue(month, "posts") ??
         channelValue(month, "publications_total") ??
-        sumValues(contentFormats.map(({ key }) => channelValue(month, key))),
+        completeSum(contentFormats.map(({ key }) => channelValue(month, key))) ??
+        channelValue(month, "posts"),
     },
     {
       key: "social_views",
-      label: socialPlatform === "pinterest" ? "Total impressions" : "Total views",
-      read: (month: string) =>
-        channelValue(month, "content_views") ??
-        channelValue(month, "publication_views") ??
-        sumValues(contentFormats.map(({ key }) => formatValue(month, key, "views"))),
+      label: socialPlatform === "pinterest" ? "Total impressions" : socialPlatform === "youtube" ? "Views during period" : "Total views",
+      read: reportedViews,
     },
     {
-      key: "social_followers",
+      key: "social_audience_total",
       label: audienceLabel,
-      read: (month: string) => channelValue(month, "followers"),
+      read: audienceTotal,
+    },
+    {
+      key: "social_interactions",
+      label: "Interactions",
+      read: (month: string) => channelValue(month, "interactions"),
     },
     {
       key: "social_engagement",
@@ -124,13 +170,15 @@ export function OwnerSourceDashboard({
       type: "percentage",
       unit: "%",
       aggregation: "average" as const,
-      read: (month: string) => monthlyEngagementRate(month),
+      read: (month: string) => {
+        const coverage = engagementCoverage([month]);
+        return coverage.incomplete ? null : coverage.rate;
+      },
     },
     {
       key: "social_profile_views",
-      label: "Profile views",
-      read: (month: string) =>
-        channelValue(month, "profile_views") ?? channelValue(month, "account_views"),
+      label: socialPlatform === "instagram" ? "Account views" : "Profile views",
+      read: (month: string) => channelValue(month, socialPlatform === "instagram" ? "account_views" : "profile_views"),
     },
   ];
   const main = mainSourceMetrics("localo", GBP);
@@ -141,25 +189,28 @@ export function OwnerSourceDashboard({
   const socialRangeMonths = scope
     ? reportingMonths(scope.range, months[0] ?? month)
     : [month];
+  const audienceMonth = [...socialRangeMonths].reverse().find((period) => audienceTotal(period) != null);
+  const audience = localo ? null : socialAudienceMovement(profiles, socialRangeMonths, socialPlatform);
   const formatImpressionLabel = (key: string) =>
     socialRangeMonths.some((selectedMonth) => formatValue(selectedMonth, key, "impressions") != null)
       ? "impressions"
       : "views";
   const formatImpressions = (selectedMonth: string, key: string) =>
     formatValue(selectedMonth, key, formatImpressionLabel(key));
+  const engagement = engagementCoverage(socialRangeMonths);
+  const hasPartialViews = !localo && socialRangeMonths.some((period) =>
+    reportedViews(period) == null && contentFormats.some(({ key }) => formatValue(period, key, "views") != null),
+  );
   const socialCardValues = !localo
     ? new Map(
         socialFields.map(({ key, read }) => [
           key,
-          key === "social_followers"
-            ? [...socialRangeMonths].reverse().map(read).find((metricValue) => metricValue != null) ?? null
+          key === "social_audience_total" ? (audienceMonth ? audienceTotal(audienceMonth) : null)
+            : key === "social_views"
+              ? sumValues(socialRangeMonths.map((period) => read(period)
+                ?? sumValues(contentFormats.map(({ key }) => formatValue(period, key, "views")))))
             : key === "social_engagement"
-              ? (() => {
-                  const rates = socialRangeMonths
-                    .map(read)
-                    .filter((rate): rate is number => rate != null);
-                  return rates.length ? rates.reduce((sum, rate) => sum + rate, 0) / rates.length : null;
-                })()
+              ? engagement.rate
               : sumValues(socialRangeMonths.map(read)),
         ]),
       )
@@ -167,35 +218,47 @@ export function OwnerSourceDashboard({
   const socialCardDetails = new Map<string, ReactNode>();
   const socialCardIndicators = new Map<string, ReactNode>();
   if (!localo) {
-    const rangeDescription = socialRangeMonths.length === 1
+    if (hasPartialViews) {
+      socialCardIndicators.set("social_views", <span className="text-xs text-muted-foreground">Partial coverage</span>);
+    }
+    if (engagement.incomplete && engagement.rate != null) {
+      socialCardIndicators.set("social_engagement", <span className="text-xs text-muted-foreground">Partial coverage</span>);
+    }
+    const rangeDescription = !socialRangeMonths.length ? "No full month selected" : socialRangeMonths.length === 1
       ? monthLabel(socialRangeMonths[0]!)
       : `${monthLabel(socialRangeMonths[0]!)} – ${monthLabel(socialRangeMonths.at(-1)!)}`;
     const formatCounts = contentFormats.map(({ key, label }) => ({
       label,
       value: sumValues(socialRangeMonths.map((selectedMonth) => channelValue(selectedMonth, key))),
     }));
+    const viewBreakdown = contentFormats.flatMap(({ key, label }) =>
+      (["views", "impressions"] as const).flatMap((metric) => {
+        const value = sumValues(socialRangeMonths.map((period) => formatValue(period, key, metric)));
+        return value == null ? [] : [{ label: `${label} ${metric}`, value }];
+      }),
+    );
     socialCardDetails.set(
       "social_views",
       <div className="w-64 space-y-2 rounded-xl p-3 text-xs">
         <p className="font-semibold">How total views are counted</p>
         <p className="text-muted-foreground">
           Metricool · {SOCIAL_PLATFORMS.find(({ id }) => id === socialPlatform)?.label} · {rangeDescription}.
-          This is content views for the selected calendar month(s), not profile views.
+          {" "}{hasPartialViews ? "Where Metricool has no total, this adds up the available format views only. Impressions are listed separately."
+            : socialPlatform === "youtube" ? "Views recorded during the reporting period." : "Metricool provides the total separately from the figures by format."}
         </p>
         <p className="font-medium">
-          Total: {socialCardValues?.get("social_views") == null ? "Not tracked" : socialInteger.format(socialCardValues.get("social_views")!)}
+          {hasPartialViews ? "Tracked views" : "Total"}: {socialCardValues?.get("social_views") == null ? "Not tracked" : socialInteger.format(socialCardValues.get("social_views")!)}
         </p>
-        <div className="space-y-1 border-t pt-2">
-          {contentFormats.map(({ key, label }) => {
-            const impressions = sumValues(socialRangeMonths.map((selectedMonth) => formatImpressions(selectedMonth, key)));
-            return (
-              <div key={key} className="flex justify-between gap-3">
-                <span>{label} {formatImpressionLabel(key)}</span>
-                <span className="tabular-nums">{impressions == null ? "Not tracked" : socialInteger.format(impressions)}</span>
+        {viewBreakdown.length ? (
+          <div className="space-y-1 border-t pt-2">
+            {viewBreakdown.map(({ label, value }) => (
+              <div key={label} className="flex justify-between gap-3">
+                <span>{label}</span>
+                <span className="tabular-nums">{socialInteger.format(value)}</span>
               </div>
-            );
-          })}
-        </div>
+            ))}
+          </div>
+        ) : <p className="border-t pt-2 text-muted-foreground">No breakdown by format was reported.</p>}
       </div>,
     );
     socialCardDetails.set(
@@ -213,45 +276,29 @@ export function OwnerSourceDashboard({
         </div>
       </div>,
     );
-    const followerChange = sumValues(
-      socialRangeMonths.map(
-        (selectedMonth) =>
-          channelValue(selectedMonth, "new_subscribers") ?? channelValue(selectedMonth, "new_followers"),
-      ),
-    );
-    const followerTotal = socialCardValues?.get("social_followers") ?? null;
-    const positive = followerChange != null && followerChange > 0;
-    const ChangeIcon = followerChange != null && followerChange < 0 ? ArrowDown : ArrowUp;
-    const changeLabel = socialPlatform === "youtube" ? "New subscribers" : "New followers";
-    const previousAudience = followerTotal == null || followerChange == null ? null : followerTotal - followerChange;
-    const percentChange = previousAudience != null && previousAudience > 0 && followerChange != null
-      ? (followerChange / previousAudience) * 100
-      : null;
-    if (followerChange != null && followerChange !== 0) {
-      socialCardIndicators.set(
-        "social_followers",
-        <span
-          aria-label={positive ? "Audience increased" : "Audience decreased"}
-          className={positive ? "text-emerald-700" : followerChange < 0 ? "text-red-700" : "text-muted-foreground"}
-        >
-          <ChangeIcon className="size-4" aria-hidden="true" />
-        </span>,
-      );
-    }
     socialCardDetails.set(
-      "social_followers",
+      "social_audience_total",
       <div className="w-64 space-y-2 rounded-xl p-3 text-xs">
-        <p className="font-semibold">Audience snapshot · {rangeDescription}</p>
-        <p className="text-muted-foreground">The card total is the latest available Metricool audience count in this range.</p>
-        <div className="flex justify-between gap-3 border-t pt-2">
-          <span>{audienceLabel}</span>
-          <span className="tabular-nums">{followerTotal == null ? "Snapshot not tracked" : socialInteger.format(followerTotal)}</span>
-        </div>
-        <div className="flex justify-between gap-3">
-          <span>{changeLabel}</span>
-          <span className={positive ? "font-semibold text-emerald-700" : followerChange != null && followerChange < 0 ? "font-semibold text-red-700" : "font-semibold"}>
-            {followerChange == null ? "Not tracked" : `${followerChange > 0 ? "+" : ""}${socialInteger.format(followerChange)}${percentChange == null ? "" : ` (${socialDecimal.format(percentChange)}%)`}`}
-          </span>
+        <p className="font-semibold">{audienceLabel} · {rangeDescription}</p>
+        {audienceMonth ? <p className="text-muted-foreground">Latest count in this range, from {monthLabel(audienceMonth)}.</p> : null}
+        {audience?.net != null && (audience.gained == null || audience.lost == null) ? (
+          <p className="text-muted-foreground">
+            Net change: <strong>{audience.net > 0 ? "+" : ""}{socialInteger.format(audience.net)}</strong>.
+            Separate gains and losses require more detailed Metricool data.
+          </p>
+        ) : null}
+        {audience?.estimated && (audience.gained != null || audience.lost != null) ? (
+          <p className="text-muted-foreground">Estimated from daily audience changes. Follows and unfollows on the same day can cancel out.</p>
+        ) : null}
+        <div className="space-y-1 border-t pt-2">
+          <div className="flex justify-between gap-3">
+            <span>Gained during this period</span>
+            <span className="font-semibold text-emerald-700">{audience?.gained == null ? "Not tracked" : (audience.gained > 0 ? "+" : "") + socialInteger.format(audience.gained)}</span>
+          </div>
+          <div className="flex justify-between gap-3">
+            <span>Lost during this period</span>
+            <span className="font-semibold text-red-700">{audience?.lost == null ? "Not tracked" : (audience.lost > 0 ? "−" : "") + socialInteger.format(audience.lost)}</span>
+          </div>
         </div>
       </div>,
     );
@@ -259,13 +306,12 @@ export function OwnerSourceDashboard({
       "social_engagement",
       <div className="w-72 space-y-2 rounded-xl p-3 text-xs">
         <p className="font-semibold">Engagement and impressions · {rangeDescription}</p>
-        <p className="text-muted-foreground">Rates are Metricool’s reported per-format engagement values; views or impressions are shown separately.</p>
+        {engagement.incomplete && engagement.rate != null ? <p className="text-muted-foreground">Rate covers {engagement.count} publications with reported engagement.</p> : null}
+        <p className="text-muted-foreground">The rate is weighted by publication count across formats with reported engagement.</p>
         <div className="space-y-1 border-t pt-2">
         {contentFormats.map(({ key, label }) => {
-          const rates = socialRangeMonths
-            .map((selectedMonth) => engagementRate(selectedMonth, key))
-            .filter((rate): rate is number => rate != null);
-          const rate = rates.length ? rates.reduce((sum, item) => sum + item, 0) / rates.length : null;
+          if (sumValues(socialRangeMonths.map((period) => channelValue(period, key))) === 0) return null;
+          const rate = engagementCoverage(socialRangeMonths, [{ key, label }]).rate;
           const impressions = sumValues(socialRangeMonths.map((selectedMonth) => formatImpressions(selectedMonth, key)));
           return (
             <div key={key} className="flex flex-wrap items-center justify-between gap-x-2">
@@ -295,13 +341,13 @@ export function OwnerSourceDashboard({
       id: key,
       name: label,
       value: (row: { month: string }) => read(row.month),
-      type: key === "social_engagement" && !localo ? "percentage" : undefined,
-      unit: key === "social_engagement" && !localo ? "%" : undefined,
-      compare: localo ? profiles.length === 1 : undefined,
-      aggregation: key === "social_engagement" && !localo ? "average" as const : "sum" as const,
+      ...(key === "social_engagement" && !localo ? { type: "percentage", unit: "%" } : {}),
+      ...(localo ? { compare: profiles.length === 1 } : {}),
+      aggregation: (key === "social_engagement" || key === "social_audience_total") && !localo ? "average" as const : "sum" as const,
     })),
   );
-  const primary = localo ? series.filter(({ id }) => main.some((metric) => metric.key === id)) : series;
+  const primary = localo ? series.filter(({ id }) => main.some((metric) => metric.key === id))
+    : series;
   const history = [...months]
     .reverse()
     .filter((month) => (!scope || includesMonth(scope.range, month)) && fields.some((field) => field.read(month) != null));
@@ -335,9 +381,10 @@ export function OwnerSourceDashboard({
       }
       metrics={series}
       primary={primary}
-      cardValues={socialCardValues}
-      cardDetails={socialCardDetails}
-      cardIndicators={socialCardIndicators}
+      {...(!localo ? { missingCardValue: "Not tracked" } : {})}
+      {...(socialCardValues ? { cardValues: socialCardValues } : {})}
+      {...(socialCardDetails ? { cardDetails: socialCardDetails } : {})}
+      {...(socialCardIndicators ? { cardIndicators: socialCardIndicators } : {})}
       status={
         q.isError ? (
           <p role="alert" className="text-sm text-destructive">
@@ -345,7 +392,7 @@ export function OwnerSourceDashboard({
           </p>
         ) : q.isLoading ? (
           <p role="status" className="text-sm text-muted-foreground">
-            Loading approved source history…
+            Loading synced source history…
           </p>
         ) : null
       }

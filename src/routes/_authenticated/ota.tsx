@@ -1,3 +1,6 @@
+import { CompletedPeriodScope, PeriodBar, usePeriod } from "@/components/PerformancePeriodBar";
+import { OwnerRecordGrowth, otaGrowthFields } from "@/components/OwnerGrowthPanels";
+import { PropertyFilter } from "@/components/PropertyFilter";
 import { MainKpis } from "@/components/MainKpis";
 import { PipelineDashboardArtwork } from "@/components/PipelineDashboardArtwork";
 import { PipelineRecurringChecklist } from "@/components/PipelineRecurringChecklist";
@@ -83,6 +86,7 @@ function OtaKpis() {
   const qc = useQueryClient();
   const [clientPipelineId, setClientPipelineId] = useState("");
   const [month, setMonth] = useState(monthKey());
+  const period = usePeriod();
   const [form, setForm] = useState<typeof EMPTY & { [k: string]: string }>(EMPTY);
   const [notes, setNotes] = useState("");
 
@@ -209,25 +213,23 @@ function OtaKpis() {
         />
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <PeriodBar p={period} showComparison={false}>
+            <PropertyFilter selectedId={clientPipelineId} onSelect={setClientPipelineId} showInternalToggle={false}
+              options={assignments.map((hotel) => ({ id: hotel.id, name: hotel.clients?.hotel_name ?? "Property", internal: false }))} />
+          </PeriodBar>
+          {selected ? <CompletedPeriodScope p={period}>
+            <OwnerRecordGrowth key={selected.id} clientId={selected.client_id} code="ota" title="OTA Growth"
+              month={period.months.at(-1) ?? period.last} actions={null} fields={otaGrowthFields}
+              rows={entries.filter((row) => row.status === "approved").map(({ month, ota_name, ...metrics }) => ({
+                month, channel: ota_name,
+                metrics: { bookings: metrics.bookings, revenue: metrics.revenue, conversion_rate: metrics.conversion_rate,
+                  ranking: metrics.ranking, live_channels: metrics.live_channels, content_score: metrics.content_score,
+                  reputation_score: metrics.reputation_score },
+              }))} />
+          </CompletedPeriodScope> : null}
+          <div className="max-w-xs">
             <div className="space-y-1.5">
-              <Label>Hotel</Label>
-              <Select value={clientPipelineId} onValueChange={setClientPipelineId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select a hotel" />
-                </SelectTrigger>
-                <SelectContent>
-                  {assignments.map((a) => (
-                    <SelectItem key={a.id} value={a.id}>
-                      {a.clients?.hotel_name}
-                      {a.clients?.city ? ` · ${a.clients.city}` : ""}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label>Month</Label>
+              <Label>Entry month</Label>
               <Select value={month} onValueChange={setMonth}>
                 <SelectTrigger>
                   <SelectValue />

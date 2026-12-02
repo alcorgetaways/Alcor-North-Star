@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { GrowthRangeContext, useGrowthRange, type RangeState } from "@/hooks/use-growth-range";
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { Calendar } from "@/components/ui/calendar";
@@ -6,25 +6,40 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
-  initialReportingRange,
+  completedReportingRange,
   istToday,
   rangeLabel,
   monthStart,
   plusMonths,
-  rangePreset,
   validDate,
-  type RangePreset,
+  type GrowthRangePreset,
   type ReportingRange,
 } from "@/lib/reporting-range";
 
 export function GrowthRangeProvider({ children }: { children: ReactNode }) {
-  const [range, select] = useState(() => initialReportingRange(istToday()));
+  const [today, setToday] = useState(istToday);
+  const [selection, setSelection] = useState<ReportingRange | GrowthRangePreset>("last");
+  useEffect(() => {
+    const refresh = () => setToday(istToday());
+    refresh();
+    const timer = window.setInterval(refresh, 30_000);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, []);
+  const range = typeof selection === "string" ? completedReportingRange(selection, today) : selection;
   return (
-    <GrowthRangeContext.Provider value={{ range, select }}>{children}</GrowthRangeContext.Provider>
+    <GrowthRangeContext.Provider value={{ range, select: setSelection, today, selectPreset: setSelection }}>
+      {children}
+    </GrowthRangeContext.Provider>
   );
 }
 
-const presets: Array<[Extract<RangePreset, "last" | "60" | "90" | "all">, string]> = [
+const presets: Array<[GrowthRangePreset, string]> = [
   ["last", "Last Month"],
   ["60", "Last 2 Months"],
   ["90", "Last 3 Months"],
@@ -48,19 +63,19 @@ export function GrowthRangePicker({ label = "Reporting date range" }: { label?: 
   return <RangePopover label={label} {...scope} />;
 }
 
-function RangePopover({ range, select, label }: RangeState & { label: string }) {
+function RangePopover({ range, select, selectPreset, today: providerToday, label }: RangeState & { label: string }) {
   const [open, setOpen] = useState(false);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [calendarMonth, setCalendarMonth] = useState(() => calendarDate(range.to));
   const [anchor, setAnchor] = useState<string | null>(null);
   const startInput = useRef<HTMLInputElement>(null);
-  const today = istToday();
-  const latest = initialReportingRange(today).to;
+  const today = providerToday ?? istToday();
+  const latest = completedReportingRange("last", today).to;
   const valid = validDate(from) && validDate(to) && from <= to && to <= latest;
 
   function apply(next: ReportingRange) {
-    if (next.to > latest) return;
+    if (!validDate(next.to) || next.to > latest || (next.from && (!validDate(next.from) || next.from > next.to))) return;
     select(next);
     setOpen(false);
   }
@@ -104,7 +119,7 @@ function RangePopover({ range, select, label }: RangeState & { label: string }) 
               Custom
             </Button>
             {presets.map(([id, title]) => {
-              const next = rangePreset(id, id === "last" ? today : latest);
+              const next = completedReportingRange(id, today);
               const active = next.from === range.from && next.to === range.to;
               return (
                 <Button
@@ -114,7 +129,14 @@ function RangePopover({ range, select, label }: RangeState & { label: string }) 
                   variant={active ? "secondary" : "ghost"}
                   aria-pressed={active}
                   className="h-auto min-h-8 justify-start whitespace-normal px-2 text-left"
-                  onClick={() => apply(next)}
+                  onClick={() => {
+                    if (selectPreset) {
+                      selectPreset(id);
+                      setOpen(false);
+                    } else {
+                      apply(next);
+                    }
+                  }}
                 >
                   {title}
                   {id === "60" ? " (60 days)" : id === "90" ? " (90 days)" : ""}

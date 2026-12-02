@@ -26,6 +26,7 @@ import {
   influencerPayloadSchema,
   lastDayOfMonth,
   previousReportingMonth,
+  reportPayloadChanged,
   type InfluencerSetupSteps,
   type InfluencerWorkspace,
   type InfluencerReport,
@@ -317,7 +318,7 @@ function ReportForm({
   if (readonly && report) return <InfluencerReportView report={report} />;
   const dirty =
     !report ||
-    JSON.stringify(payload) !== JSON.stringify(report.payload) ||
+    reportPayloadChanged(payload, report.payload) ||
     asOf !== report.as_of ||
     attachment !== report.attachment_path;
   return (

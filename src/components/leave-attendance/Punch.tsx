@@ -100,7 +100,7 @@ export function PunchCard() {
         path = `${user!.id}/${todayIST()}-${kind}-${Date.now()}.jpg`;
         const up = await supabase.storage.from(SELFIE_BUCKET).upload(path, selfie, { contentType: "image/jpeg" });
         if (up.error) throw up.error;
-
+  
         // Face verification
         const faceResult = await verifyFace({ data: { selfiePath: path } });
         if (!faceResult.hasReferencePhotos) {
@@ -110,7 +110,7 @@ export function PunchCard() {
           throw new Error(`Face mismatch: ${faceResult.reason ?? "Selfie does not match registered profile."}`);
         }
       }
-
+  
       const { data, error } = await supabase.rpc("attendance_punch", {
         _kind: kind,
         _lat: (pos?.lat ?? null) as number,
@@ -129,7 +129,7 @@ export function PunchCard() {
     },
     onError: (e: Error) => toast.error(e.message),
   });
-
+  
 
   const start = (kind: "in" | "out") => (info.data?.settings?.selfie_required === false ? punch.mutate({ kind, selfie: null, pos: null }) : setCam(kind));
   return (

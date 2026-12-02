@@ -1,0 +1,20 @@
+Alcor North Star — fresh source update (31 Oct 2026)
+
+This source package adds an Owner-assigned tasks section to My Tasks for ad-hoc work assigned by management or pipeline heads.
+
+Included workflow
+- Record a task for a client pipeline with title, description, assignee, due/end dates, frequency note, category, priority, and optional subscribers.
+- Assignees can update status and mark tasks done with a completion note.
+- Task details show who assigned the task and a timestamped history of creation, status changes, and edits. History is written automatically and cannot be edited from the app.
+- Frequency is descriptive only. These tasks do not auto-create future occurrences; use the existing recurring-task flow for scheduled repeat work.
+- Creating and editing task details is limited to management and that pipeline's assigned head. The assignee can update progress.
+
+Database setup
+The one-time migration is `supabase/migrations/20261031120000_owner_assigned_manual_tasks.sql` (the matching Drizzle migration is in `drizzle/migrations/0147_owner_assigned_manual_tasks.sql`). Run the Supabase migration once in the connected project's SQL Editor before using the new section. It only creates new task/history tables, indexes, policies and audit triggers. It does not delete or rewrite existing rows.
+
+Opening the project
+1. Extract the ZIP into a new folder and open that folder in VS Code.
+2. Copy your existing `.env` into the extracted project root. This ZIP intentionally does not contain credentials.
+3. In the VS Code terminal, run `npm install`, then `npm run dev`.
+
+The archive omits `.env`, `node_modules`, and generated build folders.

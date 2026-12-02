@@ -60,6 +60,7 @@ import { Route as AuthenticatedReportsIndexRouteImport } from './routes/_authent
 import { Route as AuthenticatedReportsReportIdRouteImport } from './routes/_authenticated/reports.$reportId'
 import { Route as AuthenticatedGbpPerformanceClientPipelineIdRouteImport } from './routes/_authenticated/gbp_.performance.$clientPipelineId'
 import { Route as AuthenticatedSocialPerformanceClientPipelineIdRouteImport } from './routes/_authenticated/social_.performance.$clientPipelineId'
+import { Route as ApiPublicHooksKpiDailySyncRouteImport } from './routes/api/public/hooks/kpi-daily-sync'
 import { Route as ApiPublicHooksKpiSourceSyncRouteImport } from './routes/api/public/hooks/kpi-source-sync'
 import { Route as ApiPublicHooksOutboxSenderRouteImport } from './routes/api/public/hooks/outbox-sender'
 import { Route as LovableEmailTransactionalPreviewRouteImport } from './routes/lovable/email/transactional/preview'
@@ -334,6 +335,12 @@ const AuthenticatedSocialPerformanceClientPipelineIdRoute =
     path: '/social/performance/$clientPipelineId',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const ApiPublicHooksKpiDailySyncRoute =
+  ApiPublicHooksKpiDailySyncRouteImport.update({
+    id: '/api/public/hooks/kpi-daily-sync',
+    path: '/api/public/hooks/kpi-daily-sync',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicHooksKpiSourceSyncRoute =
   ApiPublicHooksKpiSourceSyncRouteImport.update({
     id: '/api/public/hooks/kpi-source-sync',
@@ -404,6 +411,7 @@ export interface FileRoutesByFullPath {
   '/reports/': typeof AuthenticatedReportsIndexRoute
   '/gbp/performance/$clientPipelineId': typeof AuthenticatedGbpPerformanceClientPipelineIdRoute
   '/social/performance/$clientPipelineId': typeof AuthenticatedSocialPerformanceClientPipelineIdRoute
+  '/api/public/hooks/kpi-daily-sync': typeof ApiPublicHooksKpiDailySyncRoute
   '/api/public/hooks/kpi-source-sync': typeof ApiPublicHooksKpiSourceSyncRoute
   '/api/public/hooks/outbox-sender': typeof ApiPublicHooksOutboxSenderRoute
   '/lovable/email/transactional/preview': typeof LovableEmailTransactionalPreviewRoute
@@ -459,6 +467,7 @@ export interface FileRoutesByTo {
   '/reports': typeof AuthenticatedReportsIndexRoute
   '/gbp/performance/$clientPipelineId': typeof AuthenticatedGbpPerformanceClientPipelineIdRoute
   '/social/performance/$clientPipelineId': typeof AuthenticatedSocialPerformanceClientPipelineIdRoute
+  '/api/public/hooks/kpi-daily-sync': typeof ApiPublicHooksKpiDailySyncRoute
   '/api/public/hooks/kpi-source-sync': typeof ApiPublicHooksKpiSourceSyncRoute
   '/api/public/hooks/outbox-sender': typeof ApiPublicHooksOutboxSenderRoute
   '/lovable/email/transactional/preview': typeof LovableEmailTransactionalPreviewRoute
@@ -516,6 +525,7 @@ export interface FileRoutesById {
   '/_authenticated/reports/': typeof AuthenticatedReportsIndexRoute
   '/_authenticated/gbp_/performance/$clientPipelineId': typeof AuthenticatedGbpPerformanceClientPipelineIdRoute
   '/_authenticated/social_/performance/$clientPipelineId': typeof AuthenticatedSocialPerformanceClientPipelineIdRoute
+  '/api/public/hooks/kpi-daily-sync': typeof ApiPublicHooksKpiDailySyncRoute
   '/api/public/hooks/kpi-source-sync': typeof ApiPublicHooksKpiSourceSyncRoute
   '/api/public/hooks/outbox-sender': typeof ApiPublicHooksOutboxSenderRoute
   '/lovable/email/transactional/preview': typeof LovableEmailTransactionalPreviewRoute
@@ -573,6 +583,7 @@ export interface FileRouteTypes {
     | '/reports/'
     | '/gbp/performance/$clientPipelineId'
     | '/social/performance/$clientPipelineId'
+    | '/api/public/hooks/kpi-daily-sync'
     | '/api/public/hooks/kpi-source-sync'
     | '/api/public/hooks/outbox-sender'
     | '/lovable/email/transactional/preview'
@@ -628,6 +639,7 @@ export interface FileRouteTypes {
     | '/reports'
     | '/gbp/performance/$clientPipelineId'
     | '/social/performance/$clientPipelineId'
+    | '/api/public/hooks/kpi-daily-sync'
     | '/api/public/hooks/kpi-source-sync'
     | '/api/public/hooks/outbox-sender'
     | '/lovable/email/transactional/preview'
@@ -684,6 +696,7 @@ export interface FileRouteTypes {
     | '/_authenticated/reports/'
     | '/_authenticated/gbp_/performance/$clientPipelineId'
     | '/_authenticated/social_/performance/$clientPipelineId'
+    | '/api/public/hooks/kpi-daily-sync'
     | '/api/public/hooks/kpi-source-sync'
     | '/api/public/hooks/outbox-sender'
     | '/lovable/email/transactional/preview'
@@ -696,6 +709,7 @@ export interface RootRouteChildren {
   ChangePasswordRoute: typeof ChangePasswordRoute
   NoAccessRoute: typeof NoAccessRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
+  ApiPublicHooksKpiDailySyncRoute: typeof ApiPublicHooksKpiDailySyncRoute
   ApiPublicHooksKpiSourceSyncRoute: typeof ApiPublicHooksKpiSourceSyncRoute
   ApiPublicHooksOutboxSenderRoute: typeof ApiPublicHooksOutboxSenderRoute
   LovableEmailTransactionalPreviewRoute: typeof LovableEmailTransactionalPreviewRoute
@@ -1060,6 +1074,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSocialPerformanceClientPipelineIdRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/api/public/hooks/kpi-daily-sync': {
+      id: '/api/public/hooks/kpi-daily-sync'
+      path: '/api/public/hooks/kpi-daily-sync'
+      fullPath: '/api/public/hooks/kpi-daily-sync'
+      preLoaderRoute: typeof ApiPublicHooksKpiDailySyncRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/hooks/kpi-source-sync': {
       id: '/api/public/hooks/kpi-source-sync'
       path: '/api/public/hooks/kpi-source-sync'
@@ -1192,6 +1213,7 @@ const rootRouteChildren: RootRouteChildren = {
   ChangePasswordRoute: ChangePasswordRoute,
   NoAccessRoute: NoAccessRoute,
   ResetPasswordRoute: ResetPasswordRoute,
+  ApiPublicHooksKpiDailySyncRoute: ApiPublicHooksKpiDailySyncRoute,
   ApiPublicHooksKpiSourceSyncRoute: ApiPublicHooksKpiSourceSyncRoute,
   ApiPublicHooksOutboxSenderRoute: ApiPublicHooksOutboxSenderRoute,
   LovableEmailTransactionalPreviewRoute: LovableEmailTransactionalPreviewRoute,

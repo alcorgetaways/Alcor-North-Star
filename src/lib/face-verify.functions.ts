@@ -26,10 +26,10 @@ export const verifyPunchFace = createServerFn({ method: "POST" })
 
     if (!references || references.length === 0) {
       console.warn(`[FaceVerify] User ${userId} has no reference photos registered.`);
-      return {
-        verified: true,
-        hasReferencePhotos: false,
-        reason: "No reference photos registered yet."
+      return { 
+        verified: true, 
+        hasReferencePhotos: false, 
+        reason: "No reference photos registered yet." 
       };
     }
 

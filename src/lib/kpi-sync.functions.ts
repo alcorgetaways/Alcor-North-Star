@@ -6,7 +6,7 @@ import { z } from "zod";
 export const sourceProfiles = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth, requirePasswordChanged])
   .inputValidator((input: unknown) =>
-    z.object({ source: z.enum(["metricool", "localo", "mailchimp", "outreachable"]) }).parse(input)
+    z.object({ source: z.enum(["metricool", "localo", "google_ads", "meta_ads", "mailchimp", "outreachable"]) }).parse(input)
   )
   .handler(async ({ data, context }) => {
     const { data: admin } = await context.supabase.rpc("has_role", {
@@ -15,15 +15,8 @@ export const sourceProfiles = createServerFn({ method: "POST" })
     });
     if (!admin) throw new Error("Admin access required");
 
-    const { listSourceProfiles } = await import("@/lib/kpi-source.server");
-    const credentials = {
-      metricoolToken: process.env["METRICOOL_API_TOKEN"] ?? "",
-      metricoolUser: process.env["METRICOOL_USER_ID"] ?? "",
-      localoToken: process.env["LOCALO_MCP_TOKEN"] ?? "",
-      localoOrg: process.env["LOCALO_ORG_ID"] ?? "",
-      mailchimpKey: process.env["MAILCHIMP_API_KEY"] ?? "",
-      outreachableKey: process.env["OUTREACHABLE_API_KEY"] ?? "",
-    };
+    const { listSourceProfiles, sourceCredentialsFromEnv } = await import("@/lib/kpi-source.server");
+    const credentials = sourceCredentialsFromEnv();
 
     try {
       return { profiles: await listSourceProfiles(data.source, credentials), error: null };
@@ -52,6 +45,10 @@ export const syncSourceMonth = createServerFn({ method: "POST" })
     });
     if (!admin) throw new Error("Admin access required");
 
+    if (process.env["KPI_DAILY_MONTHLY_MATERIALIZATION"] === "true") {
+      return { ok: false, error: "The daily collector prepares monthly totals for review." };
+    }
+
     const { data: mapping, error } = await context.supabase
       .from("kpi_source_mappings")
       .select("*")
@@ -64,14 +61,8 @@ export const syncSourceMonth = createServerFn({ method: "POST" })
     if (!isStorableMonth(data.month, new Date())) throw new Error("The running month is fetched after it ends");
 
     const { fetchSourceMonth } = await import("@/lib/kpi-source.server");
-    const credentials = {
-      metricoolToken: process.env["METRICOOL_API_TOKEN"] ?? "",
-      metricoolUser: process.env["METRICOOL_USER_ID"] ?? "",
-      localoToken: process.env["LOCALO_MCP_TOKEN"] ?? "",
-      localoOrg: process.env["LOCALO_ORG_ID"] ?? "",
-      mailchimpKey: process.env["MAILCHIMP_API_KEY"] ?? "",
-      outreachableKey: process.env["OUTREACHABLE_API_KEY"] ?? "",
-    };
+    const { sourceCredentialsFromEnv } = await import("@/lib/kpi-source.server");
+    const credentials = sourceCredentialsFromEnv();
 
     try {
       const result = await fetchSourceMonth(mapping.source, mapping.external_id, data.month, credentials);
@@ -83,7 +74,10 @@ export const syncSourceMonth = createServerFn({ method: "POST" })
         .maybeSingle();
       if (existing) throw new Error("This month already has immutable fetched values");
 
-      const { error: insertError } = await context.supabase.from("kpi_fetched_values").insert({
+      // The caller is checked as admin above. kpi_fetched_values has row security with
+      // read policies only, so the insert uses the service role, as the scheduled worker does.
+      const { supabaseAdmin: serviceClient } = await import("@/integrations/supabase/client.server");
+      const { error: insertError } = await serviceClient.from("kpi_fetched_values").insert({
         mapping_id: mapping.id,
         client_pipeline_id: mapping.client_pipeline_id,
         month: data.month,
@@ -134,15 +128,6 @@ export const syncMappedHistory = createServerFn({ method: "POST" })
     });
     if (!admin) throw new Error("Admin access required");
     const { runMappedHistory } = await import("@/lib/kpi-sync-runner.server");
-    return runMappedHistory(
-      {
-        metricoolToken: process.env["METRICOOL_API_TOKEN"] ?? "",
-        metricoolUser: process.env["METRICOOL_USER_ID"] ?? "",
-        localoToken: process.env["LOCALO_MCP_TOKEN"] ?? "",
-        localoOrg: process.env["LOCALO_ORG_ID"] ?? "",
-        mailchimpKey: process.env["MAILCHIMP_API_KEY"] ?? "",
-        outreachableKey: process.env["OUTREACHABLE_API_KEY"] ?? "",
-      },
-      data.mapping
-    );
+    const { sourceCredentialsFromEnv } = await import("@/lib/kpi-source.server");
+    return runMappedHistory(sourceCredentialsFromEnv(), data.mapping);
   });

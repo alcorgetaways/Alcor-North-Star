@@ -6,6 +6,7 @@ import {
   interactionRate,
   reportTotals,
   type InfluencerReport,
+  type InfluencerSetupSteps,
 } from "./influencer-report";
 import { monthLabel } from "./kpi";
 import { fmtDate } from "./launch";
@@ -146,7 +147,7 @@ export function buildInfluencerReportPdf(report: InfluencerReport, hotelName: st
   );
 
   heading("Creator outreach SOP");
-  const setupStatusLabel: Record<string, string> = {
+  const setupStatusLabel: Record<InfluencerSetupSteps["campaign_brief"]["status"], string> = {
     awaiting_update: "Awaiting update",
     not_started: "Not started",
     in_progress: "In progress",

@@ -7,13 +7,9 @@
 export type FounderItem = { to: string; label: string; search?: Record<string, string> };
 export type FounderSection = { key: string; label: string; hint: string; items: FounderItem[]; prefixes?: string[] };
 
-export const PIPELINE_KPI_PAGES: Array<{ code: string; label: string }> = [
+const OTHER_PIPELINE_KPI_PAGES: Array<{ code: string; label: string }> = [
   { code: "business_development", label: "Business Development" },
-  { code: "influencer", label: "Influencer" },
-  { code: "whatsapp", label: "WhatsApp" },
-  { code: "email_marketing", label: "Travel Agent Connect" },
   { code: "corporate_comms", label: "Corporate Comms" },
-  { code: "reservations_desk", label: "Reservations Desk" },
   { code: "website_seo", label: "Website SEO" },
   { code: "marketing_funnel", label: "Marketing Funnel" },
 ];
@@ -34,15 +30,15 @@ export const FOUNDER_SECTIONS: FounderSection[] = [
   {
     key: "hotel-performance", label: "Hotel Performance", hint: "KPIs per pipeline and per hotel",
     items: [
-      { to: "/weekly", label: "Weekly" },
-      { to: "/gbp", label: "GBP", search: { tab: "performance" } },
-      { to: "/social", label: "Social", search: { tab: "performance" } },
-      { to: "/social", label: "Social entry", search: { tab: "entry" } },
+      { to: "/weekly", label: "Performance Marketing" },
+      { to: "/social", label: "Social Media", search: { tab: "performance" } },
       { to: "/ota", label: "OTA" },
-      ...PIPELINE_KPI_PAGES.map((p) => ({ to: "/pipeline-kpis", label: p.label, search: { code: p.code } })),
-      { to: "/reports", label: "Monthly KPIs" },
-      { to: "/targets", label: "Targets" },
-      { to: "/kpi-progress", label: "Back-entry" },
+      { to: "/gbp", label: "GMB SEO", search: { tab: "performance" } },
+      { to: "/pipeline-kpis", label: "Influencer Marketing", search: { code: "influencer" } },
+      { to: "/pipeline-kpis", label: "WhatsApp Marketing", search: { code: "whatsapp" } },
+      { to: "/pipeline-kpis", label: "Travel Agent Connect", search: { code: "email_marketing" } },
+      { to: "/reservation-desk", label: "Reservation Desk" },
+      { to: "/sales", label: "Sales" },
     ],
   },
   {
@@ -92,6 +88,11 @@ export const FOUNDER_SECTIONS: FounderSection[] = [
       { to: "/attendance", label: "Leave & shift rules", search: { view: "settings" } },
       { to: "/data-sync", label: "Data sync" },
       { to: "/kpis", label: "KPI library" },
+      ...OTHER_PIPELINE_KPI_PAGES.map((p) => ({ to: "/pipeline-kpis", label: p.label, search: { code: p.code } })),
+      { to: "/pipeline-kpis", label: "Reservation Desk KPIs", search: { code: "reservations_desk" } },
+      { to: "/reports", label: "Monthly KPIs" },
+      { to: "/targets", label: "Targets" },
+      { to: "/kpi-progress", label: "Back-entry" },
       { to: "/review", label: "North Star review" },
       { to: "/notifications", label: "Notifications" },
     ],
@@ -124,6 +125,7 @@ function score(item: FounderItem, pathname: string, search: Record<string, unkno
 
 /** Which section and tab the current URL belongs to (best match wins). */
 export function activeFounderPlace(pathname: string, search: Record<string, unknown> = {}): { section: FounderSection; item: FounderItem | undefined } | undefined {
+  if (pathname === "/social" && search.tab === "entry") search = { ...search, tab: "performance" };
   let best: { section: FounderSection; item: FounderItem; s: number } | undefined;
   for (const section of FOUNDER_SECTIONS) {
     for (const item of section.items) {

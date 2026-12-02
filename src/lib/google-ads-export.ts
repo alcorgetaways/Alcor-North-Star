@@ -1,4 +1,4 @@
-import { includesDate, includesMonth, type ReportingRange } from "./reporting-range";
+import { includesMonth, monthEnd, plusDays, type ReportingRange } from "./reporting-range";
 
 type Totals = [clicks: number, impressions: number, conversionHundredths: number, paise: number];
 
@@ -15,9 +15,16 @@ export const formatAdsCurrency = (value: number) => "₹" + formatAdsDecimal(val
 export function googleAdsRange(rows: GoogleAdsExport[], range: ReportingRange) {
   return rows.flatMap(({ month, accountTotal, dailyTotals }) => {
     if (includesMonth(range, month)) return [{ month, totals: accountTotal }];
-    const days = Object.entries(dailyTotals).filter(([day]) => includesDate(range, day));
-    if (!days.length) return [];
-    return [{ month, totals: sumAdsTotals(days.map(([, totals]) => totals)) }];
+    const from = range.from && range.from > month ? range.from : month;
+    const end = monthEnd(month);
+    const to = range.to < end ? range.to : end;
+    const days: Totals[] = [];
+    for (let date = from; date <= to; date = plusDays(date, 1)) {
+      const totals = dailyTotals[date];
+      if (!totals) return [];
+      days.push(totals);
+    }
+    return days.length ? [{ month, totals: sumAdsTotals(days) }] : [];
   });
 }
 

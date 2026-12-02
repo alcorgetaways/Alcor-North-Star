@@ -289,3 +289,27 @@ export function ownerSourceProfiles(history: OwnerSourceHistory, source: "localo
       : row);
   });
 }
+/** Read monthly audience movement per profile before combining reporting periods. */
+export function socialAudienceMovement(profiles: MonthValues[][], months: string[], platform: string) {
+  const records = months.map((month) => profiles.flatMap((rows) => {
+    const values = rows.find((row) => row.month === month)?.values;
+    if (!values || !Object.keys(values).some((key) => key.startsWith(platform + "."))) return [];
+    const reportedGain = values[`${platform}.followers_gained`];
+    const gained = reportedGain ?? values[`${platform}.follower_increases`];
+    const net = values[`${platform}.new_subscribers`];
+    const total = values[`${platform}.followers`];
+    const previousTotal = rows.find((row) => row.month === addMonths(month, -1))?.values[`${platform}.followers`];
+    const snapshotChange = total != null && previousTotal != null ? total - previousTotal : null;
+    const derivedLoss = gained != null && net != null && gained >= net ? gained - net : null;
+    const reportedLoss = values[`${platform}.followers_lost`];
+    return [{ gained, lost: reportedLoss ?? derivedLoss, net: net ?? snapshotChange, estimated: reportedGain == null && gained != null }];
+  }));
+  const completeTotal = (key: "gained" | "lost" | "net") => {
+    if (!records.length || records.some((month) => !month.length)) return null;
+    const values = records.flat().map((row) => row[key]);
+    return values.every((value): value is number => value != null)
+      ? values.reduce((sum, value) => sum + value, 0)
+      : null;
+  };
+  return { gained: completeTotal("gained"), lost: completeTotal("lost"), net: completeTotal("net"), estimated: records.flat().some((row) => row.estimated) };
+}

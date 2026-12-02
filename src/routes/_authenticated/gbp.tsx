@@ -5,6 +5,7 @@ import { marketingSearch } from "@/lib/property-filter";
 import { parseRequiredMetrics, firstMetricError } from "@/lib/form-rules";
 import { FetchedSourcePanel, useFetchedRows, sumByMonth } from "@/components/FetchedSourcePanel";
 import { FetchedKpiReview } from "@/components/FetchedKpiReview";
+import { KpiDailyReview } from "@/components/KpiDailyReview";
 import { demoIn } from "@/lib/demo";
 import { useGbpProfileNames } from "@/lib/gbp-profiles";
 import { useEffect, useState } from "react";
@@ -368,6 +369,7 @@ function GbpKpis() {
           {selected ? (
             <FetchedSourcePanel cp={selected.id} source="localo" startDate={selected.start_date} internal={!!selected.clients?.is_internal} />
           ) : null}
+          <KpiDailyReview source="localo" />
 
           <MainKpis clientPipelineId={clientPipelineId} month={month} />
           <h2 className="text-section-title font-semibold">Monthly KPI entry</h2>

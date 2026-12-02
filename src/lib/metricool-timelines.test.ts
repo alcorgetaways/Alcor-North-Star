@@ -1,5 +1,15 @@
 import { expect, it } from "vitest";
-import { followerDelta, metricoolTimelineUrl, timelinePoints, timelineSum } from "./metricool-timelines";
+import { followerDelta, followerIncreases, metricoolTimelineUrl, timelinePoints, timelineSum } from "./metricool-timelines";
+
+it("counts observed gains even when a later loss cancels the net change", () => {
+  const points = [
+    { date: "2026-03-31", value: 1 },
+    { date: "2026-04-01", value: 2 },
+    { date: "2026-04-02", value: 1 },
+  ];
+  expect(followerIncreases(points, "2026-03-31", "2026-04-02")).toBe(1);
+  expect(followerIncreases([points[0]!, points[2]!], "2026-03-31", "2026-04-02")).toBeNull();
+});
 it("official timeline dates include brand offset and LinkedIn uses metricType", () => {
   const u = metricoolTimelineUrl("u", "5728809", "linkedin", "posts", "impressions", "2026-09-01", "2026-09-30");
   expect(u.searchParams.get("from")).toBe("2026-09-01T00:00:00+05:30");

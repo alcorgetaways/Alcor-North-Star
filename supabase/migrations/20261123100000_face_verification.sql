@@ -47,10 +47,10 @@ ADD COLUMN IF NOT EXISTS face_verified boolean DEFAULT NULL;
 
 -- 5. Update attendance_punch RPC to record face_verified
 CREATE OR REPLACE FUNCTION public.attendance_punch(
-  _kind text,
-  _lat double precision,
-  _lng double precision,
-  _accuracy double precision,
+  _kind text, 
+  _lat double precision, 
+  _lng double precision, 
+  _accuracy double precision, 
   _selfie_path text,
   _face_verified boolean DEFAULT NULL
 )
@@ -64,7 +64,7 @@ BEGIN
   IF _kind NOT IN ('in','out') THEN RAISE EXCEPTION 'Punch must be in or out'; END IF;
   SELECT * INTO s FROM attendance_settings WHERE id;
   SELECT attendance_mode INTO mode FROM profiles WHERE id = me;
-
+  
   -- In / out must alternate
   SELECT kind INTO last_kind FROM attendance_punches WHERE user_id = me AND day = today ORDER BY at DESC LIMIT 1;
   IF _kind = 'in' AND last_kind = 'in' THEN RAISE EXCEPTION 'You are already logged in — log out first'; END IF;
@@ -93,7 +93,7 @@ BEGIN
     SELECT w.id, public.distance_m(_lat, _lng, w.lat, w.lng) AS dist, w.radius_m, w.name INTO loc
     FROM work_locations w WHERE w.active ORDER BY public.distance_m(_lat, _lng, w.lat, w.lng) LIMIT 1;
   END IF;
-
+  
   slack := least(coalesce(_accuracy, s.max_accuracy_m), s.max_accuracy_m);
   inside := loc.id IS NOT NULL AND loc.dist <= loc.radius_m + slack;
   IF mode = 'office_geofence' THEN

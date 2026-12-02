@@ -78,7 +78,7 @@ function ReservationDeskPage() {
 
       <MonthlyActivityPlans code="reservations_desk" />
       <FollowUps canAdd={false} />
-      <PropertyRevenueBasis fy={fyOf(todayIST())} />
+      <PropertyRevenueBasis />
       <CheckoutBillingEntry fy={fyOf(todayIST())} />
       <CallHandling />
     </div>

@@ -130,7 +130,7 @@ function SalesPage() {
         />
         <TabsContent value="dashboard" className="space-y-6">
           <SalesDashboard fy={fy} months={months} bookings={bookings.data ?? []} canWrite={canWrite} />
-          <PropertyRevenueBasis fy={fy} />
+          <PropertyRevenueBasis />
           <CheckoutBillingEntry fy={fy} />
         </TabsContent>
         <TabsContent value="ledger">

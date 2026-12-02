@@ -68,7 +68,8 @@ async function expect(c: Conn, code: string) {
 const b64 = (s: string) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
 const encodeHeader = (s: string) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${b64(s)}?=`);
 
-export type SmtpMessage = { to: string; cc?: string[]; subject: string; text: string; html?: string };
+export type SmtpAttachment = { filename: string; mimeType: string; contentBase64: string };
+export type SmtpMessage = { to: string; cc?: string[]; subject: string; text: string; html?: string; attachments?: SmtpAttachment[] };
 
 export const SMTP_FROM_NAME = "Alcor North Star";
 export const SMTP_HOST = "smtp.hostinger.com";
@@ -97,28 +98,61 @@ export async function sendSmtp(msg: SmtpMessage): Promise<void> {
     await c.write(`RCPT TO:<${msg.to}>\r\n`); await expect(c, "25");
     for (const recipient of cc) { await c.write(`RCPT TO:<${recipient}>\r\n`); await expect(c,"25"); }
     await c.write("DATA\r\n"); await expect(c, "354");
-    const boundary = `ns-${crypto.randomUUID()}`;
-    const headers = [
-      `From: ${SMTP_FROM_NAME} <${user}>`,
-      `To: <${msg.to}>`,
-      ...(cc.length ? [`Cc: ${cc.map(v=>`<${v}>`).join(", ")}`] : []),
-      `Subject: ${encodeHeader(msg.subject)}`,
-      `Date: ${new Date().toUTCString()}`,
-      `Message-ID: <${crypto.randomUUID()}@${user.split("@")[1]}>`,
-      "MIME-Version: 1.0",
-      msg.html ? `Content-Type: multipart/alternative; boundary="${boundary}"` : "Content-Type: text/plain; charset=UTF-8",
-      msg.html ? "" : "Content-Transfer-Encoding: base64",
-    ].filter(Boolean);
-    const wrap = (s: string) => b64(s).replace(/.{1,76}/g, "$&\r\n");
-    const body = msg.html
-      ? [`--${boundary}`, "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64", "", wrap(msg.text),
-         `--${boundary}`, "Content-Type: text/html; charset=UTF-8", "Content-Transfer-Encoding: base64", "", wrap(msg.html),
-         `--${boundary}--`].join("\r\n")
-      : wrap(msg.text);
-    await c.write(`${headers.join("\r\n")}\r\n\r\n${body}\r\n.\r\n`);
+    await c.write(`${buildSmtpData(msg, user, cc)}\r\n.\r\n`);
     await expect(c, "250");
     await c.write("QUIT\r\n");
   } finally {
     await c.close();
   }
+}
+
+/**
+ * Builds the DATA section (headers + MIME body, without the final "." line).
+ * Without attachments the output is the same as before (text, or text + html alternative).
+ * With attachments it is multipart/mixed: the body part first, then each file as base64.
+ */
+export function buildSmtpData(msg: SmtpMessage, user: string, cc: string[] = [...new Set(msg.cc ?? [])]): string {
+  const wrap = (s: string) => b64(s).replace(/.{1,76}/g, "$&\r\n");
+  const altBoundary = `ns-${crypto.randomUUID()}`;
+  const bodyType = msg.html ? `multipart/alternative; boundary="${altBoundary}"` : "text/plain; charset=UTF-8";
+  const bodyContent = msg.html
+    ? [`--${altBoundary}`, "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64", "", wrap(msg.text),
+       `--${altBoundary}`, "Content-Type: text/html; charset=UTF-8", "Content-Transfer-Encoding: base64", "", wrap(msg.html),
+       `--${altBoundary}--`].join("\r\n")
+    : wrap(msg.text);
+  const attachments = msg.attachments ?? [];
+  const mixedBoundary = `ns-mixed-${crypto.randomUUID()}`;
+  const headers = [
+    `From: ${SMTP_FROM_NAME} <${user}>`,
+    `To: <${msg.to}>`,
+    ...(cc.length ? [`Cc: ${cc.map(v=>`<${v}>`).join(", ")}`] : []),
+    `Subject: ${encodeHeader(msg.subject)}`,
+    `Date: ${new Date().toUTCString()}`,
+    `Message-ID: <${crypto.randomUUID()}@${user.split("@")[1]}>`,
+    "MIME-Version: 1.0",
+    attachments.length ? `Content-Type: multipart/mixed; boundary="${mixedBoundary}"` : `Content-Type: ${bodyType}`,
+    attachments.length || msg.html ? "" : "Content-Transfer-Encoding: base64",
+  ].filter(Boolean);
+  if (!attachments.length) return `${headers.join("\r\n")}\r\n\r\n${bodyContent}`;
+  const parts = [
+    `--${mixedBoundary}`,
+    `Content-Type: ${bodyType}`,
+    ...(msg.html ? [] : ["Content-Transfer-Encoding: base64"]),
+    "",
+    bodyContent,
+  ];
+  for (const a of attachments) {
+    const name = encodeHeader(a.filename.replace(/["\\\r\n]+/g, "_") || "attachment");
+    const type = /^[\w.+-]+\/[\w.+-]+$/.test(a.mimeType) ? a.mimeType : "application/octet-stream";
+    parts.push(
+      `--${mixedBoundary}`,
+      `Content-Type: ${type}; name="${name}"`,
+      `Content-Disposition: attachment; filename="${name}"`,
+      "Content-Transfer-Encoding: base64",
+      "",
+      a.contentBase64.replace(/\s+/g, "").replace(/.{1,76}/g, "$&\r\n"),
+    );
+  }
+  parts.push(`--${mixedBoundary}--`);
+  return `${headers.join("\r\n")}\r\n\r\n${parts.join("\r\n")}`;
 }

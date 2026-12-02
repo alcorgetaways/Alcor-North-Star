@@ -21,8 +21,10 @@ export function canReviewFetched(month: string, at: Date) {
   return month < previous || reviewWindow(month, at);
 }
 /** QA-12: the single review rule for every fetched-data screen; partial (running-month) rows are never reviewable. */
-export function fetchedRowOpen(row: { month: string; is_partial?: boolean | null }, at: Date) {
-  return !row.is_partial && canReviewFetched(row.month, at);
+export function fetchedRowOpen(row: { month: string; is_partial?: boolean | null; daily_collection?: string | null }, at: Date) {
+  return row.daily_collection === "daily_stability_lock_v1"
+    ? fetchedCorrectionOpen(row, at)
+    : !row.is_partial && canReviewFetched(row.month, at);
 }
 /** Pipeline heads can correct any completed, unapproved Localo fetch; corrections feed the live dashboard immediately. */
 export function fetchedCorrectionOpen(row: { month: string; is_partial?: boolean | null }, at: Date) {

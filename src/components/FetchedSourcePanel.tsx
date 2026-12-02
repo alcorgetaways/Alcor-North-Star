@@ -19,6 +19,7 @@ export type FetchedRow = {
   fetched_values: Record<string, number | null>;
   corrected_values: Record<string, number | null> | null;
   mapping_id: string | null;
+  daily_collection?: string | null;
   kpi_source_mappings?: { external_name: string } | null;
 };
 
@@ -51,6 +52,16 @@ const LABELS: Record<string, string> = {
   messages_failed: "Messages failed",
   delivery_rate: "Delivery rate (%)",
   read_rate: "Read rate (%)",
+  // Google / Meta Ads
+  clicks: "Clicks",
+  impressions: "Impressions",
+  conversions: "Conversions",
+  spend: "Ad spend",
+  leads: "Lead results",
+  website_contacts: "Website contact conversions",
+  cost_per_conversion: "Cost per conversion",
+  cost_per_lead: "Cost per lead",
+  lead_spend: "Lead campaign spend",
 };
 export function fetchedLabel(key: string) {
   if (LABELS[key]) return LABELS[key]!;
@@ -65,7 +76,9 @@ export function valuesOf(r: FetchedRow) {
 }
 
 /** Last 18 months of fetched source values for one client pipeline (staff only; RLS-scoped). */
-export function useFetchedRows(cp: string, source: "localo" | "metricool" | "mailchimp" | "outreachable") {
+export type FetchedSource = "localo" | "metricool" | "google_ads" | "meta_ads" | "mailchimp" | "outreachable";
+
+export function useFetchedRows(cp: string, source: FetchedSource) {
   return useQuery({
     queryKey: ["fetched-source", cp, source],
     enabled: !!cp,
@@ -75,7 +88,7 @@ export function useFetchedRows(cp: string, source: "localo" | "metricool" | "mai
       for (let offset = 0; ; offset += 1000) {
       const { data, error } = await supabase
         .from("kpi_fetched_values")
-        .select("id, month, status, fetched_values, corrected_values, mapping_id, kpi_source_mappings(external_name)")
+        .select("id, month, status, fetched_values, corrected_values, mapping_id, daily_collection:raw_data->>aggregation, kpi_source_mappings(external_name)")
         .eq("client_pipeline_id", cp)
         .eq("source", source)
         .eq("is_partial", false)
@@ -108,7 +121,7 @@ export function FetchedSourcePanel({
   internal,
 }: {
   cp: string;
-  source: "localo" | "metricool" | "mailchimp" | "outreachable";
+  source: FetchedSource;
   startDate: string | null | undefined;
   internal: boolean;
 }) {
@@ -124,7 +137,7 @@ export function FetchedSourcePanel({
   );
   const multi = new Set(rows.map((r) => r.mapping_id)).size > 1;
   const now = new Date();
-  const sourceName = { localo: "Localo", metricool: "Metricool", mailchimp: "Mailchimp", outreachable: "Outreachable" }[source];
+  const sourceName = { localo: "Localo", metricool: "Metricool", google_ads: "Google Ads", meta_ads: "Meta Ads", mailchimp: "Mailchimp", outreachable: "Outreachable" }[source];
 
   async function act(r: FetchedRow, kind: "review" | "approve"): Promise<boolean> {
     setBusy(r.id);
@@ -150,7 +163,7 @@ export function FetchedSourcePanel({
       <div className="border-b border-border/70 px-5 py-4">
         <h2 className="text-section-title font-semibold">Fetched from {sourceName}</h2>
         <p className="text-xs text-muted-foreground">
-          {communication ? "Available source history." : "Last 18 months pulled automatically."} Mark each month reviewed (last month only on the 1st–3rd; earlier months any time), then Management approves. The hotel sees only approved months.
+          {communication ? "Available source history." : "Last 18 months pulled automatically."} Review daily totals once available. The usual review window applies to older monthly fetches. Management approves before the figures appear for the hotel.
         </p>
       </div>
       {error ? <p role="alert" className="px-5 py-4 text-sm text-destructive">Could not load source history.</p> : isLoading ? (
@@ -176,7 +189,7 @@ export function FetchedSourcePanel({
               {rows.map((r) => {
                 const v = valuesOf(r);
                 const period = alcorPeriod(r.month, startDate, internal);
-                const reviewable = r.status === "fetched" && fetchedRowOpen(r as { month: string; is_partial?: boolean | null }, now);
+                const reviewable = r.status === "fetched" && fetchedRowOpen(r, now);
                 return (
                   <tr key={r.id} className="border-t border-border/60">
                     <td className="whitespace-nowrap px-3 py-2 font-medium">{monthLabel(r.month)}</td>

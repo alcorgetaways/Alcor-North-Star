@@ -41,6 +41,10 @@ import { REPORT_STATUS_LABELS } from "@/lib/constants";
 import { Button } from "@/components/ui/button";
 import { PipelineDashboardHero } from "@/components/PipelineDashboardArtwork";
 import { PipelineRecurringChecklist } from "@/components/PipelineRecurringChecklist";
+import { DashboardPipelinePanel } from "@/components/DashboardPipelinePanel";
+import { useState } from "react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { canAccess } from "@/lib/access";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({
@@ -73,8 +77,10 @@ type ReportRow = {
 
 function Dashboard() {
   const { profile, roles, isManager, isBD } = useAuth();
+  const { access } = Route.useRouteContext();
   const isPipelineStaff = roles.includes("pipeline_manager") || roles.includes("team_member");
   const month = monthKey();
+  const [pipelineCode, setPipelineCode] = useState("");
   const lastMonth = previousMonthKey(month);
   const { data: myCodes = [], isLoading: myCodesLoading } = useQuery({
     queryKey: ["my-pipeline-codes", profile?.id],
@@ -88,9 +94,21 @@ function Dashboard() {
         .map((r) => r.pipelines.code)));
     },
   });
-  // Staff who only work GBP / Website SEO (or only Social) see their marketing block instead of the ads blocks.
-  const marketingOnly: "localo" | "metricool" | null =
-    myCodes.length && myCodes.every((c) => c === "gbp" || c === "website_seo") ? "localo" : myCodes.length && myCodes.every((c) => c === "social_media") ? "metricool" : null;
+  const dashboardPipelines = useQuery({
+    queryKey: ["dashboard-pipelines", profile?.id, isManager, myCodes],
+    enabled: isManager || myCodes.length > 0,
+    queryFn: async () => {
+      let query = supabase.from("pipelines").select("code, name").eq("active", true).order("sort_order");
+      if (!isManager) query = query.in("code", myCodes);
+      const { data, error } = await query;
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+  const selectedPipeline = dashboardPipelines.data?.find((pipeline) => pipeline.code === pipelineCode)
+    ?? dashboardPipelines.data?.find((pipeline) => pipeline.code === myCodes[0])
+    ?? dashboardPipelines.data?.[0];
+  const showAds = canAccess("/weekly", {}, roles, access.managedCodes);
 
   const { data: teamScores = [] } = useTeamScorecard(lastMonth, true);
   const { data: health } = useQuery({ queryKey: ["portfolio-report-health",lastMonth],enabled:isManager,queryFn:async()=>{const {data,error}=await supabase.rpc("portfolio_report_health",{_month:lastMonth});if(error)throw error;return data as unknown as {top:Array<{id:string;hotel_name:string;score:number}>;bottom:Array<{id:string;hotel_name:string;score:number}>;at_risk:Array<{id:string;hotel_name:string;score:number}>};} });
@@ -334,8 +352,8 @@ function Dashboard() {
     <div className="space-y-4">
       {isPipelineStaff && !isManager && myCodesLoading ? (
         <div aria-label="Loading pipeline dashboard image" className="h-[250px] animate-pulse rounded-2xl border border-gold/20 bg-[#13263c]" />
-      ) : isPipelineStaff && !isManager && myCodes[0] ? (
-        <PipelineDashboardHero code={myCodes[0]} greeting={`Welcome back, ${firstName}`} period={monthLabel(month)} action={dashboardAction} />
+      ) : isPipelineStaff && !isManager && selectedPipeline ? (
+        <PipelineDashboardHero code={selectedPipeline.code} greeting={`Welcome back, ${firstName}`} period={monthLabel(month)} action={dashboardAction} />
       ) : (
         <section aria-label="Portfolio dashboard artwork" className="relative isolate min-h-[190px] overflow-hidden rounded-2xl border border-gold/30 bg-[#0b1b33] text-white shadow-sm sm:min-h-[205px] lg:min-h-[215px]">
           <img src="/images/alcor-resort-dashboard-hero.webp" alt="" aria-hidden="true" loading="eager" fetchPriority="high" decoding="async" className="absolute inset-0 -z-20 h-full w-full object-cover object-center" />
@@ -374,8 +392,16 @@ function Dashboard() {
         ].filter(Boolean) as AlertItem[])}
       />
 
-      {isPipelineStaff && !isManager && myCodes[0] ? <PipelineRecurringChecklist code={myCodes[0]} /> : null}
-      {isBD && !(isPipelineStaff && !isManager && myCodes[0] === "business_development") ? <PipelineRecurringChecklist code="business_development" /> : null}
+      {dashboardPipelines.data?.length ? <div className="space-y-2">
+        <label htmlFor="dashboard-pipeline" className="text-sm font-medium text-foreground">Pipeline</label>
+        <Select value={selectedPipeline?.code ?? ""} onValueChange={setPipelineCode}>
+          <SelectTrigger id="dashboard-pipeline" className="w-full sm:w-80"><SelectValue /></SelectTrigger>
+          <SelectContent>{dashboardPipelines.data.map((pipeline) => <SelectItem key={pipeline.code} value={pipeline.code}>{pipeline.name}</SelectItem>)}</SelectContent>
+        </Select>
+      </div> : null}
+      {dashboardPipelines.error ? <p role="alert" className="text-sm text-destructive">Could not load dashboard pipelines.</p> : null}
+      {selectedPipeline ? <DashboardPipelinePanel key={selectedPipeline.code} code={selectedPipeline.code} name={selectedPipeline.name} /> : null}
+      {isBD && selectedPipeline?.code !== "business_development" ? <PipelineRecurringChecklist code="business_development" /> : null}
 
       <div className="grid gap-4 lg:grid-cols-3">
         <MetricCard
@@ -479,10 +505,10 @@ function Dashboard() {
       ) : null}
 
 
-      {(marketingOnly ? [] : [
+      {(showAds ? [
         { key: "google", label: "Google Ads" },
         { key: "meta", label: "Meta Ads" },
-      ]).map((ch) => {
+      ] : []).map((ch) => {
         const rows = weekly.filter((w) => (w.channel ?? "google") === ch.key);
         const spend = rows.reduce((a, w) => a + Number(w.ad_spend || 0), 0);
         const leads = rows.reduce((a, w) => a + Number(w.leads || 0), 0);
@@ -500,7 +526,7 @@ function Dashboard() {
                 to="/weekly"
                 className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
               >
-                Weekly KPIs <ArrowRight className="h-3 w-3" />
+                Performance Marketing <ArrowRight className="h-3 w-3" />
               </Link>
             </div>
             {(() => {

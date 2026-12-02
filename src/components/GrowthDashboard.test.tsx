@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { OwnerAdsGrowth } from "@/components/OwnerGrowthPanels";
 import { GrowthDashboard } from "@/components/GrowthDashboard";
+import { OwnerSourceDashboard } from "@/components/OwnerSourceDashboard";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { GrowthRangeContext } from "@/hooks/use-growth-range";
 import { within } from "@testing-library/react";
 import { growthMetrics } from "@/lib/owner-monthly-performance";
@@ -72,6 +74,34 @@ it("keeps the layout and explains when reported history is empty", () => {
   expect(screen.queryByRole("combobox", { name: "Performance metric" })).toBeNull();
 });
 
+it("shows the Facebook follower snapshot and separate gains and losses", async () => {
+  const queryClient = new QueryClient();
+  queryClient.setQueryData(["owner-source-history", "hotel", "metricool"], [{
+    client_pipeline_id: "pipeline",
+    start_date: "2024-02-14",
+    months: [{
+      month: "2024-10-01", mapping_id: "profile",
+      values: { "facebook.posts": 13, "facebook.content_views": 527, "facebook.followers": 125, "facebook.new_subscribers": 0, "facebook.follower_increases": 2 },
+    }],
+  }]);
+  render(
+    <QueryClientProvider client={queryClient}>
+      <GrowthRangeContext.Provider value={{ range: { from: "2024-10-01", to: "2024-10-31" }, select: vi.fn() }}>
+        <OwnerSourceDashboard source="metricool" clientId="hotel" month="2024-10-01" actions={null} />
+      </GrowthRangeContext.Provider>
+    </QueryClientProvider>,
+  );
+  const audience = screen.getByRole("article", { name: /Total followers: 125/ });
+  fireEvent.focus(audience);
+  const tooltip = within(await screen.findByRole("tooltip"));
+  expect(tooltip.getByText("Gained during this period").nextElementSibling?.textContent).toBe("+2");
+  expect(tooltip.getByText("Lost during this period").nextElementSibling?.textContent).toBe("−2");
+  expect(tooltip.getByText(/Estimated from daily audience changes/)).toBeTruthy();
+  expect(screen.getByRole("article", { name: /Profile views: Not tracked/ })).toBeTruthy();
+  expect(screen.getByText("October 2024 · One approved month")).toBeTruthy();
+  expect(screen.getByText("No data before onboarding")).toBeTruthy();
+});
+
 it("retains the complete chart when the range narrows and keeps card totals in range", () => {
   const series = growthMetrics(
     [
@@ -112,46 +142,6 @@ it("retains the complete chart when the range narrows and keeps card totals in r
   expect(screen.getByText(/Onboarded to Alcor North Star/)).toBeTruthy();
 });
 
-it("uses all approved Meta Ads weeks for the chart and only the selected weeks for cards", () => {
-  const week = (week_start: string, channel: string, leads: number) => ({
-    week_start,
-    channel,
-    leads,
-    campaigns_live: 1,
-    ad_spend: leads * 10,
-    cost_per_lead: 10,
-  });
-  render(
-    <GrowthRangeContext.Provider
-      value={{
-        range: { from: "2024-04-01", to: "2024-04-15" },
-        select: vi.fn(),
-      }}
-    >
-      <OwnerAdsGrowth
-        clientId="hotel"
-        month="2024-04-01"
-        actions={null}
-        weeks={[
-          week("2024-01-01", "meta", 20),
-          week("2024-04-01", "meta", 5),
-          week("2024-04-08", "meta", 8),
-          week("2024-04-15", "meta", 30),
-          week("2024-04-01", "google", 100),
-        ]}
-      />
-    </GrowthRangeContext.Provider>,
-  );
-  const card = screen
-    .getAllByRole("article")
-    .find((article) => within(article).queryByText("Leads"));
-  expect(card?.textContent).toContain("13");
-  expect(screen.getByText(/Onboarded to Alcor North Star/)).toBeTruthy();
-  expect(
-    screen.getByText("Before onboarding · monthly average").parentElement?.textContent,
-  ).toContain("1");
-});
-
 it("shows exact Google Ads account figures instead of incomplete weekly totals", () => {
   render(
     <GrowthRangeContext.Provider
@@ -178,16 +168,17 @@ it("shows exact Google Ads account figures instead of incomplete weekly totals",
     </GrowthRangeContext.Provider>,
   );
   const cards = screen.getAllByRole("article");
+  expect(cards[0]?.textContent).toBe("Live ads2");
   for (const value of ["3,586", "27,188", "489.01", "₹1,12,124.28", "₹229.29"]) {
     expect(cards.some((card) => within(card).queryByText(value))).toBe(true);
   }
 });
 
-it("keeps the five Google Ads cards when verified source figures are unavailable", () => {
+it("keeps the six Google Ads cards when verified source figures are unavailable", () => {
   render(<OwnerAdsGrowth clientId="another-hotel" month="2026-10-01" actions={null} weeks={[]} />);
   const cards = screen.getAllByRole("article");
-  expect(cards).toHaveLength(5);
-  for (const label of ["Clicks", "Impressions", "Conversions", "Ad spend", "Cost per conversion"]) {
+  expect(cards).toHaveLength(6);
+  for (const label of ["Live ads", "Clicks", "Impressions", "Conversions", "Ad spend", "Cost per conversion"]) {
     const card = cards.find((article) => within(article).queryByText(label));
     expect(card?.textContent).toContain("—");
   }

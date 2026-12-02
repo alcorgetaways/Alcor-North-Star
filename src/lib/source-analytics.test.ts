@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alcorImpact, comparisonMonths, metricOver, periodMonths, rankBuckets, type MonthValues } from "./source-analytics";
+import { alcorImpact, comparisonMonths, metricOver, periodMonths, rankBuckets, socialAudienceMovement, type MonthValues } from "./source-analytics";
 
 const row = (month: string, values: Record<string, number>): MonthValues => ({ month, values, ranks: {}, approved: false });
 const rows = [
@@ -39,4 +39,13 @@ describe("GBP analytics", () => {
   it("keyword buckets: lower is better", () => {
     expect(rankBuckets({ a: 1, b: 3.5, c: 15, d: 40 })).toEqual({ top3: 1, top10: 1, top20: 1, beyond: 1 });
   });
+});
+
+it("shows snapshot net change without inventing separate follower gains and losses", () => {
+  const profile = [
+    row("2026-10-01", { "instagram.followers": 916 }),
+    row("2026-11-01", { "instagram.followers": 990, "facebook.follower_increases": 14 }),
+  ];
+  expect(socialAudienceMovement([profile], ["2026-11-01"], "instagram"))
+    .toEqual({ gained: null, lost: null, net: 74, estimated: false });
 });

@@ -1,7 +1,8 @@
-import { fetchCommunicationHistory, listCommunicationProfiles } from "@/lib/communication-source.server";
+import { fetchCommunicationDay, fetchCommunicationHistory, listCommunicationProfiles, type CommunicationPollCache } from "@/lib/communication-source.server";
+import { defaultAdsCredentials, fetchGoogleAdsDay, fetchMetaAdsDay, listGoogleAdsProfiles, listMetaAdsProfiles } from "@/lib/ads-source.server";
 import { backoffDelay } from "@/lib/kpi-sync-plan";
 import { countNetworkPosts, metricoolFormatValues } from "@/lib/metricool-main";
-import { followerDelta, metricoolTimelineUrl, timelinePoints, timelineSum } from "@/lib/metricool-timelines";
+import { followerDelta, followerIncreases, metricoolTimelineUrl, timelinePoints, timelineSum } from "@/lib/metricool-timelines";
 
 type Json = Record<string, unknown>;
 
@@ -14,13 +15,25 @@ export type SourceCredentials = {
   outreachableKey?: string;
 };
 
-export type SourceProfile = { id: string; name: string };
+export type SourceProfile = { id: string; name: string; config?: Record<string, string | string[]> };
+
+export function sourceCredentialsFromEnv(): SourceCredentials {
+  return {
+    metricoolToken: process.env["METRICOOL_API_TOKEN"]?.trim() ?? "",
+    metricoolUser: process.env["METRICOOL_USER_ID"]?.trim() ?? "",
+    localoToken: process.env["LOCALO_MCP_TOKEN"]?.trim() ?? "",
+    localoOrg: process.env["LOCALO_ORG_ID"]?.trim() ?? "",
+    mailchimpKey: process.env["MAILCHIMP_API_KEY"]?.trim() ?? "",
+    outreachableKey: process.env["OUTREACHABLE_API_KEY"]?.trim() ?? "",
+  };
+}
 
 const record = (v: unknown): Json => (v && typeof v === "object" && !Array.isArray(v) ? (v as Json) : {});
 
 function redact(text: string, credentials: SourceCredentials) {
   return Object.values(credentials)
     .filter(Boolean)
+    .filter((value): value is string => typeof value === "string")
     .reduce((s, value) => s.replaceAll(value, "[redacted]"), text)
     .slice(0, 1500);
 }
@@ -49,6 +62,7 @@ export async function localoSession(c: SourceCredentials) {
       method: "POST",
       headers,
       body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
+      signal: AbortSignal.timeout(30_000),
     });
     for (let attempt = 0; response.status === 429 && attempt < 4; attempt++) {
       const after = Number(response.headers.get("Retry-After"));
@@ -59,6 +73,7 @@ export async function localoSession(c: SourceCredentials) {
         method: "POST",
         headers,
         body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
+        signal: AbortSignal.timeout(30_000),
       });
     }
     const session = response.headers.get("Mcp-Session-Id");
@@ -90,6 +105,7 @@ export async function localoSession(c: SourceCredentials) {
     method: "POST",
     headers,
     body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
+    signal: AbortSignal.timeout(30_000),
   });
   const catalog = await rpc("tools/list", {});
   const tools = Array.isArray(catalog["tools"]) ? catalog["tools"].map(record) : [];
@@ -112,6 +128,9 @@ export async function localoSession(c: SourceCredentials) {
 }
 
 export async function listSourceProfiles(source: string, c: SourceCredentials): Promise<SourceProfile[]> {
+  if (source === "google_ads") return listGoogleAdsProfiles(defaultAdsCredentials());
+  if (source === "meta_ads") return listMetaAdsProfiles(defaultAdsCredentials());
+
   if (source === "metricool") {
     if (!c.metricoolToken || !c.metricoolUser) throw new Error("Metricool credentials are missing");
     const url = new URL("https://app.metricool.com/api/admin/simpleProfiles");
@@ -143,11 +162,15 @@ export async function listSourceProfiles(source: string, c: SourceCredentials): 
   return profiles;
 }
 
-export async function fetchSourceMonth(source: string, external: string, month: string, c: SourceCredentials) {
+export async function fetchSourceMonth(source: string, external: string, month: string, c: SourceCredentials, monthlySupplement = false) {
+  if (source === "google_ads" || source === "meta_ads") {
+    throw new Error("Ads API totals are collected by the daily scheduler.");
+  }
   const end = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10);
   const values: Record<string, number | null> = {};
 
   if (source === "metricool") {
+    if (monthlySupplement) return fetchMetricoolMainMonth(external, month, c, true);
     const url = new URL("https://app.metricool.com/api/v2/analytics/brand-summary/posts");
     for (const [k, v] of Object.entries({
       userId: c.metricoolUser,
@@ -218,6 +241,7 @@ export async function fetchSourceMonth(source: string, external: string, month: 
   ];
   const raw: Json = {};
   for (const [key, keys] of metrics) {
+    if (monthlySupplement && ["views", "calls", "website_clicks", "direction_requests"].includes(key)) continue;
     const data = await query(
       "query MetricSeries($args: GoogleMetricSeriesArgs!) { googleMetricSeries(args: $args) { value date } }",
       { args: { placeId: external, metrics: keys, dateStart: month, dateEnd: nextMonth } }
@@ -238,7 +262,7 @@ export async function fetchSourceMonth(source: string, external: string, month: 
   );
   raw["profile_snapshot"] = record(record(detail["place"])["latestPlaceSnapshot"]);
   const reviews = await query(
-    "query ReviewsChart($placeId: GUID) { reviewsChart(placeId: $placeId) { month stats { total reviewsOneStars reviewsTwoStars reviewsThreeStars reviewsFourStars reviewsFiveStars } } }",
+    "query ReviewsChart($placeId: GUID!) { reviewsChart(placeId: $placeId) { month stats { total reviewsOneStars reviewsTwoStars reviewsThreeStars reviewsFourStars reviewsFiveStars } } }",
     { placeId: external }
   );
   raw["review_series"] = reviews["reviewsChart"];
@@ -281,7 +305,112 @@ export async function fetchSourceMonth(source: string, external: string, month: 
   return { values, raw };
 }
 
-export async function fetchMetricoolMainMonth(external: string, month: string, c: SourceCredentials) {
+/** Fetch one completed IST calendar day for the daily stability collector. */
+export async function fetchSourceDay(source: string, external: string, day: string, c: SourceCredentials, sourceConfig: Record<string, unknown> = {}, communicationCache?: CommunicationPollCache) {
+  const values: Record<string, number | null> = {};
+  const raw: Json = { day, source };
+  const nextDay = new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+
+  if (source === "google_ads") return fetchGoogleAdsDay(external, day, sourceConfig, defaultAdsCredentials());
+  if (source === "meta_ads") return fetchMetaAdsDay(external, day, sourceConfig, defaultAdsCredentials());
+  if (source === "mailchimp" || source === "outreachable") {
+    const key = source === "mailchimp" ? c.mailchimpKey ?? "" : c.outreachableKey ?? "";
+    const scopes = sourceConfig["confirmed_communication_scopes"];
+    return fetchCommunicationDay(source, external, key, day, communicationCache,
+      Array.isArray(scopes) ? scopes.filter((value): value is string => typeof value === "string") : undefined);
+  }
+
+  if (source === "localo") {
+    const query = await localoSession(c);
+    const metrics: Array<[string, string[]]> = [
+      ["views", ["BUSINESS_IMPRESSIONS_DESKTOP_MAPS", "BUSINESS_IMPRESSIONS_MOBILE_MAPS", "BUSINESS_IMPRESSIONS_DESKTOP_SEARCH", "BUSINESS_IMPRESSIONS_MOBILE_SEARCH"]],
+      ["calls", ["CALL_CLICKS"]],
+      ["website_clicks", ["WEBSITE_CLICKS"]],
+      ["direction_requests", ["BUSINESS_DIRECTION_REQUESTS"]],
+    ];
+    for (const [key, keys] of metrics) {
+      const data = await query(
+        "query MetricSeries($args: GoogleMetricSeriesArgs!) { googleMetricSeries(args: $args) { value date } }",
+        { args: { placeId: external, metrics: keys, dateStart: day, dateEnd: nextDay } },
+      );
+      const points = Array.isArray(data["googleMetricSeries"])
+        ? data["googleMetricSeries"].map(record).filter((point) => {
+            const date = typeof point["date"] === "string" ? point["date"].slice(0, 10) : "";
+            return date === day;
+          })
+        : [];
+      const numbers = points.map((point) => point["value"]).filter((value): value is number => typeof value === "number" && Number.isFinite(value));
+      values[key] = numbers.length ? numbers.reduce((sum, value) => sum + value, 0) : null;
+      raw[key] = points;
+    }
+    // Localo exposes review counts at month granularity in the current adapter.
+    // Do not divide monthly review totals into invented daily values.
+    return { values, raw };
+  }
+
+  if (source !== "metricool") throw new Error(`Daily fetching is not configured for ${source}`);
+  if (!c.metricoolToken || !c.metricoolUser) throw new Error("Metricool credentials are missing");
+
+  const read = async (network: string, subject: string, metric: string, start = day, end = day) => {
+    const url = metricoolTimelineUrl(c.metricoolUser, external, network, subject, metric, start, end);
+    let response = await fetch(url, { headers: { "X-Mc-Auth": c.metricoolToken }, signal: AbortSignal.timeout(30_000) });
+    for (let attempt = 0; response.status === 429 && attempt < 3; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, backoffDelay(attempt)));
+      response = await fetch(url, { headers: { "X-Mc-Auth": c.metricoolToken }, signal: AbortSignal.timeout(30_000) });
+    }
+    if (response.status === 403) {
+      raw[`${network}:${subject}:${metric}`] = { unavailable: `HTTP ${response.status}` };
+      return [];
+    }
+    const payload = await checked(response, c);
+    raw[`${network}:${subject}:${metric}`] = payload;
+    return timelinePoints(payload, metric, start, end);
+  };
+  const sumDay = async (network: string, subject: string, metric: string) => timelineSum(await read(network, subject, metric));
+  const previousDay = new Date(Date.parse(`${day}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+
+  for (const network of ["instagram", "facebook", "youtube"] as const) {
+    if (network === "instagram" || network === "facebook") {
+      const followerMetric = network === "instagram" ? "followers" : "pageFollows";
+      const followerPoints = await read(network, "account", followerMetric, previousDay, day);
+      values[`${network}.new_subscribers`] = followerDelta(followerPoints, previousDay, day);
+      values[`${network}.follower_increases`] = followerIncreases(followerPoints, previousDay, day);
+      values[`${network}.followers`] = [...followerPoints].reverse().find((point) => point.date === day)?.value ?? null;
+      values[`${network}.interactions`] = await sumDay(network, "account", "postsInteractions");
+      const feedViews = await sumDay(network, "posts", "impressions");
+      const videoViews = await sumDay(network, "reels", network === "instagram" ? "videoviews" : "blue_reels_play_count");
+      if (feedViews != null && videoViews != null) values[`${network}.content_views`] = feedViews + videoViews;
+      else if (network === "instagram") values[`${network}.content_views`] = await sumDay(network, "posts", "views");
+      if (network === "instagram") values[`${network}.account_views`] = await sumDay(network, "account", "views");
+      if (network === "facebook") values[`${network}.profile_views`] = await sumDay(network, "account", "pageViews");
+    } else {
+      const gained = await sumDay(network, "account", "ytsubscribersGained");
+      const lost = await sumDay(network, "account", "ytsubscribersLost");
+      values[`${network}.followers_gained`] = gained;
+      values[`${network}.new_subscribers`] = gained == null || lost == null ? null : gained - lost;
+      values[`${network}.content_views`] = await sumDay(network, "videos", "views");
+      values[`${network}.interactions`] = await sumDay(network, "videos", "interactions");
+    }
+  }
+
+  // Publication counts and Pinterest statistics are sourced from the publication
+  // listing for the requested date, never from a whole-account rolling total.
+  const postsUrl = new URL("https://app.metricool.com/api/v2/analytics/brand-summary/posts");
+  for (const [key, value] of Object.entries({ userId: c.metricoolUser, blogId: external, from: `${day}T00:00:00`, to: `${day}T23:59:59`, timezone: "Asia/Kolkata" })) postsUrl.searchParams.set(key, value);
+  const postsPayload = record(await checked(await fetch(postsUrl, { headers: { "X-Mc-Auth": c.metricoolToken }, signal: AbortSignal.timeout(30_000) }), c));
+  if (!Array.isArray(postsPayload["data"]) || record(postsPayload["page"])["next"] || record(postsPayload["page"])["nextCursor"]) {
+    throw new Error("Metricool daily publication listing is incomplete");
+  }
+  const posts = postsPayload["data"].map(record);
+  raw["publication_listing"] = { count: posts.length, day };
+  for (const network of ["instagram", "facebook", "youtube", "pinterest"]) {
+    const published = countNetworkPosts(posts, network, day, day);
+    values[`${network}.posts`] = published.length;
+  }
+  return { values, raw };
+}
+
+export async function fetchMetricoolMainMonth(external: string, month: string, c: SourceCredentials, monthlySupplement = false) {
   const end = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10);
   const lists: Record<string, Json[] | null> = {};
   const unavailable: Record<string, string> = {};
@@ -307,7 +436,7 @@ export async function fetchMetricoolMainMonth(external: string, month: string, c
     })) {
       url.searchParams.set(key, value);
     }
-    const response = await fetch(url, { headers: { "X-Mc-Auth": c.metricoolToken } });
+    const response = await fetch(url, { headers: { "X-Mc-Auth": c.metricoolToken }, signal: AbortSignal.timeout(30_000) });
     if (!response.ok) {
       unavailable[path] = `HTTP ${response.status}`;
       lists[path] = null;
@@ -321,7 +450,7 @@ export async function fetchMetricoolMainMonth(external: string, month: string, c
     }
     lists[path] = payload["data"].map(record);
   }
-  const timelines = await fetchMetricoolTimelines(external, month, c);
+  const timelines = await fetchMetricoolTimelines(external, month, c, monthlySupplement ? ["linkedin"] : undefined);
   return {
       // Prefer the same publication-list aggregates shown in Metricool's per-platform reports;
       // timelines remain the fallback when a complete publication metric is unavailable.
@@ -336,17 +465,17 @@ export async function fetchMetricoolMainMonth(external: string, month: string, c
   };
 }
 
-export async function fetchMetricoolTimelines(external: string, month: string, c: SourceCredentials) {
+export async function fetchMetricoolTimelines(external: string, month: string, c: SourceCredentials, networks = ["instagram", "facebook", "linkedin", "youtube"]) {
   const end = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10);
   const previousEnd = new Date(Date.parse(`${month}T00:00:00Z`) - 86400000).toISOString().slice(0, 10);
   const raw: Json = {};
   const values: Record<string, number | null> = {};
   const read = async (network: string, subject: string, metric: string, start = month) => {
     const url = metricoolTimelineUrl(c.metricoolUser, external, network, subject, metric, start, end);
-    let response = await fetch(url, { headers: { "X-Mc-Auth": c.metricoolToken } });
+    let response = await fetch(url, { headers: { "X-Mc-Auth": c.metricoolToken }, signal: AbortSignal.timeout(30_000) });
     for (let i = 0; response.status === 429 && i < 4; i++) {
       await new Promise((r) => setTimeout(r, backoffDelay(i)));
-      response = await fetch(url, { headers: { "X-Mc-Auth": c.metricoolToken } });
+      response = await fetch(url, { headers: { "X-Mc-Auth": c.metricoolToken }, signal: AbortSignal.timeout(30_000) });
     }
     if (response.status === 403 || response.status === 500) {
       raw[`${network}:${subject}:${metric}`] = { unavailable: `HTTP ${response.status} — channel metric unavailable` };
@@ -358,10 +487,11 @@ export async function fetchMetricoolTimelines(external: string, month: string, c
     return timelinePoints(payload, metric, start, end);
   };
 
-  for (const network of ["instagram", "facebook", "linkedin", "youtube"]) {
+  for (const network of networks) {
     if (network === "instagram" || network === "facebook") {
       const points = await read(network, "account", network === "instagram" ? "followers" : "pageFollows", previousEnd);
       values[`${network}.new_subscribers`] = followerDelta(points, previousEnd, end);
+      values[`${network}.follower_increases`] = followerIncreases(points, previousEnd, end);
       const followersAtPeriodEnd = [...points].reverse().find((point) => point.date <= end)?.value;
       if (followersAtPeriodEnd != null) values[`${network}.followers`] = followersAtPeriodEnd;
       values[`${network}.interactions`] = timelineSum(await read(network, "account", "postsInteractions"));
@@ -379,6 +509,7 @@ export async function fetchMetricoolTimelines(external: string, month: string, c
     } else {
       const gained = timelineSum(await read(network, "account", "ytsubscribersGained"));
       const lost = timelineSum(await read(network, "account", "ytsubscribersLost"));
+      values["youtube.followers_gained"] = gained;
       values["youtube.new_subscribers"] = gained == null || lost == null ? null : gained - lost;
       values["youtube.publication_views"] = timelineSum(await read(network, "videos", "views"));
       values["youtube.interactions"] = timelineSum(await read(network, "videos", "interactions"));

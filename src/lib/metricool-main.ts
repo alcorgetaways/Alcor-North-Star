@@ -15,15 +15,16 @@ const metricNumber = (row: Post, key: string) => {
 export function countNetworkPosts(rows: Post[], platform: string, month: string, end: string): Post[] {
   const seen = new Set<string>();
   return rows.filter((p) => {
-    if (!String(p['network'] ?? p['networkConnection']).startsWith(platform)) return false;
+    if (!String(p['network'] ?? p['networkConnection']).toLowerCase().startsWith(platform)) return false;
+    const dateTime = object(p['publicationDate'])['dateTime'];
+    const day = typeof dateTime === "string" ? dateTime.slice(0, 10) : "";
+    if (day < month || day > end) return false;
     const id = String(p['id'] ?? "");
     if (id) {
       if (seen.has(id)) return false;
       seen.add(id);
     }
-    const dateTime = object(p['publicationDate'])['dateTime'];
-    const day = typeof dateTime === "string" ? dateTime.slice(0, 10) : "";
-    return day >= month && day <= end;
+    return true;
   });
 }
 
@@ -72,12 +73,12 @@ export function metricoolFormatValues(lists: Record<string, Post[] | null>): Rec
     const counts = formats.map((f) => values[`${platform}.${f}`]);
     // Never pretend absent stories are zero or publish an incomplete total.
     if (counts.every((v) => typeof v === "number")) values[`${platform}.publications_total`] = counts.reduce<number>((a, v) => a + Number(v), 0);
-    const views = formats.map((f) => values[`${platform}.${f}_views`]);
+    const views = formats.map((f, index) => counts[index] === 0 ? 0 : values[`${platform}.${f}_views`]);
     if (views.every((v) => typeof v === "number")) {
       values[`${platform}.publication_views`] = views.reduce<number>((a, v) => a + Number(v), 0);
       values[`${platform}.content_views`] = values[`${platform}.publication_views`] ?? null;
     }
-    const interactions = formats.map((f) => values[`${platform}.${f}_interactions`]);
+    const interactions = formats.map((f, index) => counts[index] === 0 ? 0 : values[`${platform}.${f}_interactions`]);
     if (interactions.every((v) => typeof v === "number")) {
       values[`${platform}.interactions`] = interactions.reduce<number>((a, v) => a + Number(v), 0);
     }

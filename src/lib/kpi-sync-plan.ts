@@ -93,6 +93,44 @@ export function historyPlan(opts: {
   return out;
 }
 
+export type RunMapping = {
+  id: string;
+  source: string;
+  startDate: string | null | undefined;
+  existing?: Map<string, StoredRow> | undefined;
+};
+
+/** Older months one scheduled run may attempt, across all mappings. A failed attempt counts. */
+export const BACKFILL_CAP = 12;
+
+/**
+ * What one scheduled run attempts, across all mappings.
+ * `current`: the last complete IST month for every mapping that still needs it (missing, partial,
+ * or due for the 2nd/5th re-fetch), one attempt per mapping, in mapping order, not bounded.
+ * Pipeline heads can confirm that month only on the 1st to 3rd, so it must not wait behind
+ * another mapping's backfill or failures.
+ * `backfill`: the older months each mapping still needs, oldest first. The runner works through
+ * them in mapping order and stops after BACKFILL_CAP attempts.
+ */
+export function runQueue(mappings: RunMapping[], now: Date) {
+  const last = lastCompleteMonthIST(now);
+  const current: Array<{ mappingId: string; month: string }> = [];
+  const backfill: Array<{ mappingId: string; months: string[] }> = [];
+  for (const m of mappings) {
+    const months = historyPlan({
+      startDate: m.startDate,
+      source: m.source,
+      now,
+      existing: m.existing,
+      cap: Number.MAX_SAFE_INTEGER,
+    });
+    if (months.includes(last)) current.push({ mappingId: m.id, month: last });
+    const older = months.filter((month) => month !== last);
+    if (older.length) backfill.push({ mappingId: m.id, months: older });
+  }
+  return { current, backfill };
+}
+
 /** Exponential backoff with jitter for rate-limited source calls (ms). */
 export function backoffDelay(attempt: number, random = Math.random) {
   const base = Math.min(30_000, 1000 * 2 ** attempt);

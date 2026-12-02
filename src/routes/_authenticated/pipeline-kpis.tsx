@@ -1,3 +1,5 @@
+import { PropertyFilter } from "@/components/PropertyFilter";
+import { SharedStaffGrowth, hasSharedGrowth } from "@/components/SharedStaffGrowth";
 import { AllKpis, MainKpis } from "@/components/MainKpis";
 import { PipelineDashboardArtwork } from "@/components/PipelineDashboardArtwork";
 import { PipelineRecurringChecklist } from "@/components/PipelineRecurringChecklist";
@@ -8,6 +10,7 @@ import { parseMetrics, firstMetricError } from "@/lib/form-rules";
 import { MonthlyActivityPlans } from "@/components/MonthlyActivityPlans";
 import { SegmentedPill } from "@/components/SegmentedPill";
 import { FetchedSourcePanel } from "@/components/FetchedSourcePanel";
+import { KpiDailyReview } from "@/components/KpiDailyReview";
 import { demoIn } from "@/lib/demo";
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
@@ -297,7 +300,7 @@ function HotelPipelineKpis() {
       ) : (
         <>
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
+            {!hasSharedGrowth(activeCode) ? <div className="space-y-1.5">
               <Label>Hotel</Label>
               <Select value={clientPipelineId} onValueChange={setClientPipelineId}>
                 <SelectTrigger>
@@ -312,9 +315,9 @@ function HotelPipelineKpis() {
                   ))}
                 </SelectContent>
               </Select>
-            </div>
+            </div> : null}
             <div className="space-y-1.5">
-              <Label>Month</Label>
+              <Label>Entry month</Label>
               <Select value={month} onValueChange={setMonth}>
                 <SelectTrigger>
                   <SelectValue />
@@ -330,10 +333,12 @@ function HotelPipelineKpis() {
             </div>
           </div>
 
-          <MainKpis clientPipelineId={clientPipelineId} month={month} />
+          {selected && hasSharedGrowth(activeCode) ? <SharedStaffGrowth key={activeCode} code={activeCode} clientId={selected.client_id} month={month} propertyPicker={<PropertyFilter selectedId={selected.id} onSelect={setClientPipelineId} showInternalToggle={false} options={assignments.map((hotel) => ({ id: hotel.id, name: hotel.clients?.hotel_name ?? "Property", internal: false }))} />} /> : <MainKpis clientPipelineId={clientPipelineId} month={month} />}
           {selected && (activeCode === "email_marketing" || activeCode === "whatsapp") ? (
             <FetchedSourcePanel cp={selected.id} source={activeCode === "email_marketing" ? "mailchimp" : "outreachable"} startDate={selected.start_date} internal={false} />
           ) : null}
+          {selected && activeCode === "email_marketing" ? <KpiDailyReview source="mailchimp" /> : null}
+          {selected && activeCode === "whatsapp" ? <KpiDailyReview source="outreachable" /> : null}
           <h2 className="text-section-title font-semibold">All KPIs</h2>
           <section className="card-surface p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">

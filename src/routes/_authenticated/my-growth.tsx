@@ -4,10 +4,10 @@ import { OwnerSourceDashboard } from "@/components/OwnerSourceDashboard";
 import { GbpKpiSection } from "@/components/GbpKpiSection";
 import { includesMonth } from "@/lib/reporting-range";
 import { useState } from "react";
-import { GrowthRangePicker, GrowthRangeProvider } from "@/components/GrowthRangePicker";
+import { CompletedPeriodScope, PeriodBar, usePeriod } from "@/components/PerformancePeriodBar";
 import { useGrowthRange } from "@/hooks/use-growth-range";
 import { monthStart, reportingMonths } from "@/lib/reporting-range";
-import { GrowthDetails, OwnerAdsGrowth, OwnerRecordGrowth, type GrowthField } from "@/components/OwnerGrowthPanels";
+import { GrowthDetails, OwnerAdsGrowth, OwnerRecordGrowth, otaGrowthFields, type GrowthField, type OwnerAdsSource, type OwnerAdsSourceRow } from "@/components/OwnerGrowthPanels";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Building2, Download } from "lucide-react";
@@ -78,21 +78,12 @@ const websiteSeoSummaries: Record<string, "sum" | "average"> = {
   page_speed_mobile: "average",
 };
 
-const otaFields: GrowthField[] = [
-  { id: "bookings", name: "Bookings", primary: true, aggregation: "sum" },
-  { id: "revenue", name: "Revenue", type: "currency", primary: true, aggregation: "sum" },
-  { id: "conversion_rate", name: "Conversion rate", type: "percentage", primary: true, aggregation: "average" },
-  { id: "ranking", name: "Average ranking", primary: true, aggregation: "average" },
-  { id: "live_channels", name: "Live channels" },
-  { id: "content_score", name: "Content score" },
-  { id: "reputation_score", name: "Reputation" },
-];
-
 function GrowthRoute() {
-  return <GrowthRangeProvider><MyGrowth /></GrowthRangeProvider>;
+  const period = usePeriod();
+  return <CompletedPeriodScope p={period}><MyGrowth period={period} /></CompletedPeriodScope>;
 }
 
-function MyGrowth() {
+function MyGrowth({ period }: { period: ReturnType<typeof usePeriod> }) {
   const { profile, loading: authLoading } = useAuth();
   const month = monthKey();
   const { range } = useGrowthRange()!;
@@ -214,11 +205,26 @@ function MyGrowth() {
   const communication = activeTab === "pipeline:email_marketing" ? "mailchimp" : activeTab === "pipeline:whatsapp" ? "outreachable" : null;
   const gbpActive = activeTab === "gbp";
   const socialActive = activeTab === "social";
+  const approvedAdsQ = useQuery({
+    queryKey: ["owner-ads-source", profile?.client_id],
+    enabled: activeTab === "ads" && Boolean(profile?.client_id),
+    queryFn: async () => {
+      const read = async (_source: OwnerAdsSource) => {
+        const { data, error } = await supabase.rpc("my_ads_source_growth", { _source });
+        if (error?.code === "PGRST202") return [];
+        if (error) throw error;
+        return (Array.isArray(data) ? data : []) as unknown as OwnerAdsSourceRow[];
+      };
+      const [google_ads, meta_ads] = await Promise.all([read("google_ads"), read("meta_ads")]);
+      return { google_ads, meta_ads };
+    },
+  });
   const googleAdsExportsQ = useQuery({
     queryKey: ["owner-google-ads-exports", profile?.client_id],
     enabled: activeTab === "ads" && Boolean(profile?.client_id),
     queryFn: async () => {
       const { data, error } = await supabase.rpc("my_google_ads_exports");
+      if (error?.code === "PGRST202") return [];
       if (error) throw error;
       return (data ?? []) as unknown as GoogleAdsExport[];
     },
@@ -233,7 +239,6 @@ function MyGrowth() {
     otherByPipeline.set(o.pipeline, list);
   });
 
-  const reportingMonth = (label: string) => <GrowthRangePicker label={label} />;
   const currentPipelineCode =
   activeTab === "ads"
     ? "performance_marketing"
@@ -284,32 +289,35 @@ function MyGrowth() {
         </button>)}
       </nav> : null}
 
+      <PeriodBar p={period} showComparison={false}>
+        {hotel?.hotel_name ? <span className="rounded-full bg-card px-4 py-2 text-sm font-semibold">{hotel.hotel_name}</span> : null}
+      </PeriodBar>
       {communication ? <OwnerCommunicationGrowth key={communication} source={communication} clientId={clientId} month={cardMonth}
-        actions={reportingMonth("Communication reporting date range")} /> : null}
+        actions={null} /> : null}
 
       {gbpActive ? <OwnerSourceDashboard key="localo" source="localo" clientId={clientId} month={cardMonth}
-        actions={reportingMonth("Google Business Profile reporting date range")}>
+        actions={null}>
         {gbpReportsQ.data?.length ? <GrowthDetails title="Google Business Profile reports">
           <GbpKpiSection ownerHistory={[]} reports={gbpReportsQ.data.filter((report) => !report.month || includesMonth(range, report.month))} />
         </GrowthDetails> : null}
       </OwnerSourceDashboard> : null}
 
       {socialActive ? <OwnerSourceDashboard key="metricool" source="metricool" clientId={clientId} month={cardMonth}
-        actions={reportingMonth("Social media reporting date range")} /> : null}
+        actions={null} /> : null}
 
       {activeTab === "ads" && pipelineCodes.has("performance_marketing") ? <OwnerAdsGrowth key={clientId} clientId={clientId}
-        month={cardMonth} actions={reportingMonth("Advertising reporting month")} weeks={weekly} googleExports={googleAdsExportsQ.data} /> : null}
+        month={cardMonth} actions={null} weeks={weekly} googleExports={googleAdsExportsQ.data} approvedAds={approvedAdsQ.data} /> : null}
 
       {activeTab === "ota" ? <OwnerRecordGrowth key={clientId + "-ota"} clientId={clientId} code="ota" title="OTA Growth" month={cardMonth}
-        actions={reportingMonth("OTA reporting month")} fields={otaFields}
+        actions={null} fields={otaGrowthFields}
         rows={ota.map(({ month, ota_name, ...metrics }) => ({ month, channel: ota_name, metrics }))} /> : null}
 
-      {currentPipelineCode === "influencer" ? <OwnerInfluencerDashboard key={clientId} clientId={clientId} month={cardMonth} actions={reportingMonth("Influencer reporting date range")} /> : null}
+      {currentPipelineCode === "influencer" ? <OwnerInfluencerDashboard key={clientId} clientId={clientId} month={cardMonth} actions={null} /> : null}
 
       {!communication && activeTab.startsWith("pipeline:") && currentPipelineCode && currentPipelineCode !== "influencer" ? (
         <OwnerRecordGrowth key={clientId + currentPipelineCode} clientId={clientId} code={currentPipelineCode}
           title={(includedPipelines.find((row) => row.code === currentPipelineCode)?.name ?? PIPELINE_TITLES[currentPipelineCode] ?? currentPipelineCode) + " Growth"}
-          month={cardMonth} actions={reportingMonth("Pipeline reporting month")} rows={fallbackRows} fields={fallbackFields} />
+          month={cardMonth} actions={null} rows={fallbackRows} fields={fallbackFields} />
       ) : null}
 
       {launch?.status === "offboarding" && launch.exit_date ? (
@@ -320,11 +328,12 @@ function MyGrowth() {
 
       <QueryError error={scoreQ.error} what="your scorecard" />
       <QueryError error={googleAdsExportsQ.error} what="verified Google Ads figures" />
+      <QueryError error={approvedAdsQ.error} what="approved Ads source figures" />
       <QueryError error={kpisQ.error} what="your monthly numbers" />
       <QueryError error={reportsQ.error} what="your reports" />
       <QueryError error={includedPipelinesQ.error} what="your included pipelines" />
 
-      {!tabs.length ? reportingMonth("Reporting date range") : null}
+
       {!reportsQ.isLoading && current.length === 0 && !scorecard && !tabs.length ? (
         <p className="rounded-xl border border-dashed border-border p-5 text-sm text-muted-foreground">Your first monthly growth report will appear here once it is approved.</p>
       ) : null}

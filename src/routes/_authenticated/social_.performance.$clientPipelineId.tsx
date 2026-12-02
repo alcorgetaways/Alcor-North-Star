@@ -1,3 +1,5 @@
+import { SharedStaffGrowth } from "@/components/SharedStaffGrowth";
+import { monthKey, previousMonthKey } from "@/lib/kpi";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -36,6 +38,7 @@ function Page() {
         description="Posts per platform from Metricool. Pick a tab to drive the chart."
         actions={data ? <Button asChild variant="outline"><Link to="/clients/$clientId" params={{ clientId: data.client_id }}>Open client record</Link></Button> : null}
       />
+      {data ? <SharedStaffGrowth code="social_media" clientId={data.client_id} month={previousMonthKey(monthKey())} /> : null}
       <SourceClientDashboard source="metricool" clientPipelineId={clientPipelineId} />
     </div>
   );

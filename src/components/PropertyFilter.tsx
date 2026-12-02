@@ -34,10 +34,12 @@ export function PropertyFilter({
   options,
   selectedId,
   onSelect,
+  showInternalToggle = true,
 }: {
   options: PropertyOption[];
   selectedId?: string;
   onSelect?: (id: string) => void;
+  showInternalToggle?: boolean;
 }) {
   const { ids, includeInternal, update } = usePropertySelection();
   const [query, setQuery] = useState("");
@@ -70,10 +72,10 @@ export function PropertyFilter({
           <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
           <Input aria-label="Search properties" placeholder="Search properties" value={query} onChange={(e) => setQuery(e.target.value)} className="pl-8" />
         </div>
-        <label className="flex items-center justify-between gap-2 text-sm">
+        {showInternalToggle ? <label className="flex items-center justify-between gap-2 text-sm">
           <span>Include internal profiles</span>
           <Switch checked={includeInternal} onCheckedChange={(value) => update(ids, value)} />
-        </label>
+        </label> : null}
         <div className="max-h-[min(12rem,calc(100dvh-20rem))] min-h-20 space-y-1 overflow-y-auto overscroll-contain">
           {filtered.map((property) => (
             <Button

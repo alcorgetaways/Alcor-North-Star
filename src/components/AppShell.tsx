@@ -490,7 +490,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     {
       label: "Pipelines",
       items: [
-        { to: "/weekly", label: "Weekly Performance", icon: LineChart },
+        { to: "/weekly", label: "Performance Marketing", icon: LineChart },
         { to: "/gbp", label: "GBP Performance", icon: BarChart3, search: { tab: "performance" } },
         { to: "/social", label: "Social Performance", icon: BarChart3, search: { tab: "performance" } },
         { to: "/social", label: "Social Media KPIs", icon: Share2, search: { tab: "entry" } },

@@ -42,3 +42,18 @@ export function followerDelta(points: TimelinePoint[], previousEnd: string, end:
   const after = points.find((p) => p.date === end)?.value;
   return before == null || after == null ? null : after - before;
 }
+
+/** Count observed increases only when every day has a snapshot. */
+export function followerIncreases(points: TimelinePoint[], before: string, end: string): number | null {
+  const counts = new Map(points.map(({ date, value }) => [date, value]));
+  let previous = counts.get(before);
+  if (previous == null) return null;
+  let increases = 0;
+  for (let time = Date.parse(before) + 86400000; time <= Date.parse(end); time += 86400000) {
+    const current = counts.get(new Date(time).toISOString().slice(0, 10));
+    if (current == null) return null;
+    increases += Math.max(0, current - previous);
+    previous = current;
+  }
+  return increases;
+}

@@ -5,6 +5,7 @@ import {
   canSubmitMonth,
   interactionRate,
   previousReportingMonth,
+  reportPayloadChanged,
   reportTotals,
   influencerPayloadSchema,
 } from "./influencer-report";
@@ -79,5 +80,31 @@ describe("influencer reports", () => {
         creators: [{ ...blankCreator(), milestones_done: 10, milestones_total: 9 }],
       }).success,
     ).toBe(false);
+  });
+  it("does not treat a saved report read back from the database as changed", () => {
+    // PostgreSQL returns jsonb object keys ordered by length, then by byte value.
+    const asStored = (value: unknown): unknown =>
+      Array.isArray(value)
+        ? value.map(asStored)
+        : value && typeof value === "object"
+          ? Object.fromEntries(
+              Object.keys(value)
+                .sort((a, b) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0))
+                .map((key) => [key, asStored((value as Record<string, unknown>)[key])]),
+            )
+          : value;
+    const saved = influencerPayloadSchema.parse({
+      ...blankPayload(),
+      collaboration_model: "Barter stay",
+      creators: [{ ...blankCreator(), name: "Creator One" }],
+    });
+    const fromDatabase = asStored(saved);
+    expect(JSON.stringify(fromDatabase)).not.toBe(JSON.stringify(saved));
+    const loaded = influencerPayloadSchema.parse(fromDatabase);
+    expect(reportPayloadChanged(loaded, fromDatabase)).toBe(false);
+    expect(reportPayloadChanged({ ...loaded, highlights: "Two creators visited" }, fromDatabase)).toBe(
+      true,
+    );
+    expect(reportPayloadChanged({ ...loaded, visit_target: -1 }, fromDatabase)).toBe(true);
   });
 });

@@ -50,6 +50,7 @@ function format(value: number | null, metric: GrowthMetric) {
   if (metric.type === "currency-precise") return formatAdsCurrency(value);
   if (metric.type === "decimal-precise") return formatAdsDecimal(value);
   if (metric.type === "currency") return inr(value);
+  if (metric.type === "signed") return (value > 0 ? "+" : "") + number.format(value);
   const suffix =
     metric.type === "percentage"
       ? "%"
@@ -81,9 +82,11 @@ export function GrowthDashboard({
   primary = metrics,
   showChart = true,
   weekly = false,
+  compactCards = false,
   cardValues,
   cardDetails,
   cardIndicators,
+  missingCardValue,
   status,
   children,
 }: {
@@ -98,9 +101,11 @@ export function GrowthDashboard({
   showChart?: boolean;
   weekly?: boolean;
   summary?: ReactNode;
+  compactCards?: boolean;
   cardValues?: ReadonlyMap<string, number | null>;
   cardDetails?: ReadonlyMap<string, ReactNode>;
   cardIndicators?: ReadonlyMap<string, ReactNode>;
+  missingCardValue?: string;
   status?: ReactNode;
   children?: ReactNode;
 }) {
@@ -117,7 +122,7 @@ export function GrowthDashboard({
     ? reportingMonths(scope.range, earliest, weekly)
     : ownerTrendMonths(month);
   const chartMonths = allMonths.length
-    ? reportingMonths({ from: earliest, to: monthEnd(latestCompletedMonth) }, earliest)
+    ? reportingMonths({ from: earliest, to: monthEnd(allMonths.at(-1) ?? earliest) }, earliest)
     : [];
   const displayMonth = !showChart
     ? month
@@ -130,16 +135,13 @@ export function GrowthDashboard({
     chartMonths.some((period) => metric.values.has(period)),
   );
   const selected = available.find((metric) => metric.id === selection) ?? available[0];
+  const reportedMonths = chartMonths.filter((period) => selected?.values.has(period));
   const series = buildEmailTimeline(
     chartMonths.length ? chartMonths : rangeMonths.length ? rangeMonths : [month],
     selected?.values,
     start,
     runningMonth,
   );
-  const markerPosition =
-    series.marker == null
-      ? null
-      : (series.marker - series.domain[0]) / (series.domain[1] - series.domain[0]);
   const change =
     selected && selected.compare !== false
       ? emailDelta(series.comparableAfter, series.comparableBefore, selected.type ?? "")
@@ -179,11 +181,13 @@ export function GrowthDashboard({
         <TooltipProvider delayDuration={180}>
           <div
             className={
-              primary.length === 5
+              compactCards
+                ? "grid min-w-0 grid-cols-1 gap-2 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-[repeat(var(--growth-columns),minmax(0,1fr))]"
+                : primary.length === 5
                 ? "grid min-w-0 grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5"
                 : "grid min-w-0 grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-[repeat(var(--growth-columns),minmax(0,1fr))]"
             }
-            style={{ "--growth-columns": Math.min(primary.length, 4) } as CSSProperties}
+            style={{ "--growth-columns": compactCards ? primary.length : Math.min(primary.length, 4) } as CSSProperties}
           >
           {primary.map((metric) => {
             const Icon = metricIcon(metric.name);
@@ -210,25 +214,27 @@ export function GrowthDashboard({
                 : null;
             const cardDetail = cardDetails?.get(metric.id);
             const cardIndicator = cardIndicators?.get(metric.id);
+            const cardText = value == null && missingCardValue ? missingCardValue : format(value, metric);
             return (
               <Tooltip key={metric.id}>
                 <TooltipTrigger asChild>
                   <article
                     tabIndex={cardDetail ? 0 : undefined}
-                    aria-label={cardDetail ? `${metric.name}: ${format(value, metric)}. Hover or focus for details.` : undefined}
+                    aria-label={cardDetail ? `${metric.name}: ${cardText}. Hover or focus for details.` : undefined}
                     className={
-                      "flex min-w-0 items-center gap-3 rounded-2xl border-l-4 border-teal-700 bg-card px-3 py-4 shadow-md sm:px-4" +
+                      "flex min-w-0 items-center rounded-2xl border-l-4 border-teal-700 bg-card shadow-md " +
+                      (compactCards ? "gap-2 px-2.5 py-3" : "gap-3 px-3 py-4 sm:px-4") +
                       (cardDetail ? " cursor-help focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" : "")
                     }
                   >
-                    <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-800 sm:size-10">
-                      <Icon className="size-5" aria-hidden="true" />
+                    <span className={`flex shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-800 ${compactCards ? "size-7" : "size-9 sm:size-10"}`}>
+                      <Icon className={compactCards ? "size-4" : "size-5"} aria-hidden="true" />
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="break-words text-sm font-medium leading-tight">{metric.name}</p>
-                      <div className="mt-1 flex flex-wrap items-center gap-2">
-                        <p className="break-words text-2xl font-bold leading-none tabular-nums sm:text-3xl">
-                          {format(value, metric)}
+                      <p className={`break-words font-medium leading-tight ${compactCards ? "text-xs" : "text-sm"}`}>{metric.name}</p>
+                      <div className="mt-1 flex flex-wrap items-center gap-2 has-[.audience-gain]:text-emerald-700 has-[.audience-loss]:text-red-700">
+                        <p className={value == null && missingCardValue ? "text-sm font-medium text-muted-foreground" : compactCards ? "min-w-0 max-w-full [overflow-wrap:anywhere] text-lg font-bold leading-tight tabular-nums" : "break-words text-2xl font-bold leading-none tabular-nums sm:text-3xl"}>
+                          {cardText}
                         </p>
                         {cardIndicator}
                         {delta != null ? (
@@ -272,9 +278,10 @@ export function GrowthDashboard({
             </h3>
             <p className="text-xs text-muted-foreground">
               Full historical timeline before and after onboarding with Alcor North Star.
-              {chartMonths.length ? (
+              {reportedMonths.length ? (
                 <span className="block">
-                  {monthLabel(chartMonths[0])} – {monthLabel(latestCompletedMonth)}
+                  {monthLabel(reportedMonths[0])}
+                  {reportedMonths.length > 1 ? " – " + monthLabel(reportedMonths.at(-1)) : " · One approved month"}
                 </span>
               ) : null}
             </p>
@@ -310,7 +317,7 @@ export function GrowthDashboard({
                   After onboarding
                 </span>
               </div>
-              {markerPosition == null ? (
+              {series.marker == null ? (
                 <span className="text-muted-foreground">
                   {start
                     ? "Onboarded to Alcor North Star · " + dateLabel.format(Date.parse(start))
@@ -318,16 +325,11 @@ export function GrowthDashboard({
                 </span>
               ) : null}
             </div>
-            <div className={markerPosition == null ? "min-w-0" : "relative min-w-0 pt-10"}>
-              {markerPosition != null && start ? (
+            <div className={series.marker == null ? "min-w-0" : "relative min-w-0 pt-10"}>
+              {series.marker != null && start ? (
                 <span
                   className="absolute top-0 flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-lg bg-teal-900 px-2.5 py-1.5 text-xs font-semibold text-white shadow-sm"
-                  style={{
-                    left:
-                      "clamp(94px, calc(66px + (100% - 80px) * " +
-                      markerPosition +
-                      "), calc(100% - 94px))",
-                  }}
+                  style={{ left: "calc(50% + 26px)" }}
                   title={dateLabel.format(Date.parse(start))}
                 >
                   <CalendarDays className="size-3.5" aria-hidden="true" />
@@ -335,7 +337,13 @@ export function GrowthDashboard({
                   <span className="sr-only"> · {dateLabel.format(Date.parse(start))}</span>
                 </span>
               ) : null}
-              <div className="h-56 min-w-0 sm:h-72" aria-label={selected.name + " by month"}>
+              <div className="relative h-56 min-w-0 sm:h-72" aria-label={selected.name + " by month"}>
+                {series.marker != null ? (
+                  <div className="pointer-events-none absolute inset-y-0 left-[66px] right-[14px] z-10 grid grid-cols-2 items-center text-center text-xs text-muted-foreground">
+                    <span>{series.before == null ? "No data before onboarding" : null}</span>
+                    <span>{series.after == null ? "No data after onboarding" : null}</span>
+                  </div>
+                ) : null}
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart
                     data={series.points}
@@ -441,16 +449,17 @@ export function GrowthDashboard({
                 {series.pairs === 1 ? "month" : "months"}
               </p>
             ) : null}
-            {start && series.before == null ? (
-              <p className="text-xs text-muted-foreground">
-                Historical performance data before onboarding is unavailable for this metric.
-              </p>
-            ) : null}
           </>
         ) : (
-          <p className="py-6 text-sm text-muted-foreground">
-            No approved performance history is available.
-          </p>
+          <>
+            <p className="text-sm text-muted-foreground">No approved performance history is available.</p>
+            {start ? (
+              <div className="grid min-h-40 grid-cols-2 items-center divide-x rounded-lg border text-center text-xs text-muted-foreground">
+                <span className="p-3">No data before onboarding</span>
+                <span className="p-3">No data after onboarding</span>
+              </div>
+            ) : null}
+          </>
         )}
         {status}
       </div>

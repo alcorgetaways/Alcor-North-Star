@@ -1,14 +1,51 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
 import {
   communicationMonths,
+  communicationScopeMatches,
+  communicationTotals,
   sourceNameMatches,
   splitCommunicationGrowth,
   communicationUplift,
 } from "./communication-growth";
-import { fetchCommunicationHistory } from "./communication-source.server";
+import { fetchCommunicationDay, fetchCommunicationHistory } from "./communication-source.server";
 const now = new Date("2026-11-28T07:55:00Z");
 afterEach(() => vi.unstubAllGlobals());
 describe("communication growth", () => {
+  it("assigns a campaign to its most specific confirmed hotel scope and keeps WhatsApp groups exact", () => {
+    expect(communicationScopeMatches("mailchimp", "October: Yadu's Jawai", "yadus", ["yadus", "yadus jawai"])).toBe(false);
+    expect(communicationScopeMatches("mailchimp", "October: Yadu's Jawai", "yadus jawai", ["yadus", "yadus jawai"])).toBe(true);
+    expect(communicationScopeMatches("outreachable", "salesnurtureyadus24", "yadus", ["yadus", "yadusjawai"])).toBe(true);
+    expect(communicationScopeMatches("outreachable", "salesnurtureyadusjawai24", "yadus", ["yadus", "yadusjawai"])).toBe(false);
+  });
+  it("calculates range rates from all applicable counts and leaves partial coverage unknown", () => {
+    expect(communicationTotals([
+      { values: { emails_sent: 100, unique_opens: 50 } },
+      { values: { emails_sent: 900, unique_opens: 90 } },
+    ])["open_rate"]).toBe(14);
+    expect(communicationTotals([
+      { values: { emails_sent: 100, unique_opens: 50 } },
+      { values: { emails_sent: 900, unique_opens: null } },
+    ])["open_rate"]).toBeUndefined();
+  });
+  it("reads the IST send date from Mailchimp and takes a new snapshot on the next poll", async () => {
+    let fetchCount = 0;
+    const fetcher = vi.fn((url: URL) => {
+      fetchCount++;
+      expect(url.searchParams.get("before_send_time")).toBe("2026-10-31T18:30:00.000Z");
+      return Promise.resolve(Response.json({
+        total_items: 3,
+        reports: [
+          { campaign_title: "Yadus", send_time: "2026-10-30T18:30:00Z", emails_sent: 100, opens: { unique_opens: fetchCount * 10 } },
+          { campaign_title: "Yadus", send_time: "2026-10-30T18:29:59Z", emails_sent: 20 },
+          { campaign_title: "Another account", send_time: "2026-10-31T03:00:00Z", emails_sent: 500 },
+        ],
+      }));
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const poll = () => fetchCommunicationDay("mailchimp", "yadus", "fixture-us1", "2026-10-31", new Map());
+    expect((await poll()).values).toMatchObject({ campaigns_count: 1, emails_sent: 100, open_rate: 10 });
+    expect((await poll()).values).toMatchObject({ campaigns_count: 1, emails_sent: 100, open_rate: 20 });
+  });
   it("splits before and after the recorded joining month without guessing missing dates", () => {
     const rows = communicationMonths(
       ["2025-10-01", "2025-11-01", "2026-11-01"].map((month) => ({

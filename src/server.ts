@@ -42,6 +42,28 @@ function isH3SwallowedErrorBody(body: string): boolean {
   }
 }
 
+/**
+ * Self-hosted API origin (our own Supabase on the Hostinger server). Set SELF_HOST_API_ORIGIN
+ * (e.g. "https://nsr-api.example.com") at run time; the browser may then call it over https and wss.
+ * Unset (Lovable / Cloudflare) → nothing is added and the header is unchanged.
+ */
+function selfHostConnectSrc(): string {
+  const raw = typeof process !== "undefined" ? process.env?.["SELF_HOST_API_ORIGIN"] : undefined;
+  if (!raw) return "";
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    console.error("SELF_HOST_API_ORIGIN is not a valid URL; ignoring it");
+    return "";
+  }
+  if (url.protocol !== "https:") {
+    console.error("SELF_HOST_API_ORIGIN must use https; ignoring it");
+    return "";
+  }
+  return ` ${url.origin} wss://${url.host}`;
+}
+
 const SECURITY_HEADERS: Record<string, string> = {
   "strict-transport-security": "max-age=31536000; includeSubDomains",
   "x-content-type-options": "nosniff",
@@ -54,7 +76,7 @@ const SECURITY_HEADERS: Record<string, string> = {
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com data:",
     "img-src 'self' data: blob: https:",
-    "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.lovable.app https://*.lovable.cloud wss://*.lovable.cloud https://*.sslip.io wss://*.sslip.io",
+    `connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.lovable.app https://*.lovable.cloud wss://*.lovable.cloud https://*.sslip.io wss://*.sslip.io${selfHostConnectSrc()}`,
     "frame-ancestors 'none'",
     "base-uri 'self'",
   ].join("; "),

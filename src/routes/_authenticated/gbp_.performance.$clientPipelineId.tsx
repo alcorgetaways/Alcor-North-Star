@@ -1,3 +1,5 @@
+import { SharedStaffGrowth } from "@/components/SharedStaffGrowth";
+import { monthKey, previousMonthKey } from "@/lib/kpi";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -40,6 +42,7 @@ function Page() {
         description="Pick a KPI tab to drive the chart. Shaded months are before Alcor started and never count toward targets."
         actions={data ? <Button asChild variant="outline"><Link to="/clients/$clientId" params={{ clientId: data.client_id }}>Open client record</Link></Button> : null}
       />
+      {data ? <SharedStaffGrowth code="gbp" clientId={data.client_id} month={previousMonthKey(monthKey())} /> : null}
       <SourceClientDashboard source="localo" clientPipelineId={clientPipelineId} />
     </div>
   );

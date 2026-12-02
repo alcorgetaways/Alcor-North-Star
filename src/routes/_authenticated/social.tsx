@@ -7,6 +7,7 @@ import { marketingSearch } from "@/lib/property-filter";
 import { MonthlyActivityPlans } from "@/components/MonthlyActivityPlans";
 import { SegmentedPill } from "@/components/SegmentedPill";
 import { FetchedSourcePanel, useFetchedRows, sumByMonth } from "@/components/FetchedSourcePanel";
+import { KpiDailyReview } from "@/components/KpiDailyReview";
 import { demoIn } from "@/lib/demo";
 import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
@@ -253,6 +254,7 @@ function SocialKpis() {
           {selected ? (
             <FetchedSourcePanel cp={selected.id} source="metricool" startDate={selected.start_date} internal={!!selected.clients?.is_internal} />
           ) : null}
+          <KpiDailyReview source="metricool" />
 
           <SegmentedPill ariaLabel="Social platform" items={SOCIAL_PLATFORMS.map(({ value, label }) => ({ value, label }))} value={platform} onChange={setPlatform} />
 

@@ -82,3 +82,22 @@ it("only offers completed-month presets and blocks current-month custom dates", 
   fireEvent.click(trigger());
   expect(screen.getByLabelText<HTMLInputElement>("To").value).toBe("2026-10-31");
 }, 15000);
+
+it("rolls the default over on the IST month boundary and keeps a custom selection", () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-11-30T18:29:00Z"));
+  render(<GrowthRangeProvider><GrowthRangePicker /></GrowthRangeProvider>);
+  const trigger = () => screen.getByRole("button", { name: /Reporting date range:/ });
+  expect(trigger().textContent).toContain("1 Oct 2026 – 31 Oct 2026");
+
+  vi.setSystemTime(new Date("2026-11-30T18:31:00Z"));
+  fireEvent.focus(window);
+  expect(trigger().textContent).toContain("1 Nov 2026 – 30 Nov 2026");
+  fireEvent.click(trigger());
+  fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-11-08" } });
+  fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+  vi.setSystemTime(new Date("2026-12-31T18:31:00Z"));
+  fireEvent.focus(window);
+  expect(trigger().textContent).toContain("8 Nov 2026 – 30 Nov 2026");
+});

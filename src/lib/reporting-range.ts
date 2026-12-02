@@ -1,6 +1,7 @@
 export type ReportingRange = { from: string | null; to: string };
 export type RangePreset =
   "1" | "yesterday" | "7" | "14" | "15" | "30" | "this" | "last" | "60" | "90" | "all";
+export type GrowthRangePreset = Extract<RangePreset, "last" | "60" | "90" | "all">;
 const dayMs = 86_400_000;
 const fmt = new Intl.DateTimeFormat("en-US", {
   timeZone: "UTC",
@@ -41,6 +42,10 @@ export function rangePreset(preset: RangePreset, today: string): ReportingRange 
 }
 export function initialReportingRange(today: string): ReportingRange {
   return rangePreset("last", today);
+}
+export function completedReportingRange(preset: GrowthRangePreset, today: string): ReportingRange {
+  const last = initialReportingRange(today);
+  return preset === "last" ? last : rangePreset(preset, last.to);
 }
 function dateLabel(date: string) {
   const parts = fmt.formatToParts(Date.parse(date));

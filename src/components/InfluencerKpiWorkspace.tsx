@@ -1,3 +1,6 @@
+import { OwnerInfluencerDashboard } from "@/components/OwnerInfluencerDashboard";
+import { CompletedPeriodScope, PeriodBar, usePeriod } from "@/components/PerformancePeriodBar";
+import { PropertyFilter } from "@/components/PropertyFilter";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { EmptyState } from "@/components/EmptyState";
@@ -5,13 +8,6 @@ import { InfluencerReportEditor } from "@/components/InfluencerReportEditor";
 import { PageHeader } from "@/components/PageHeader";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
 import { demoIn } from "@/lib/demo";
 import { previousReportingMonth } from "@/lib/influencer-report";
@@ -33,6 +29,7 @@ function todayInIndia() {
 
 export function InfluencerKpiWorkspace() {
   const today = todayInIndia();
+  const period = usePeriod();
   const [selectedPipeline, setSelectedPipeline] = useState("");
   const [month, setMonth] = useState(() => previousReportingMonth(today));
   const assignmentsQuery = useQuery({
@@ -59,29 +56,18 @@ export function InfluencerKpiWorkspace() {
         description="Prepare a property report, save it as a draft, then submit it for management approval. Clients only see approved reports."
       />
 
-      <section className="card-surface grid gap-4 p-4 sm:grid-cols-2 sm:p-5">
+      {selected ? <>
+        <PeriodBar p={period} showComparison={false}>
+          <PropertyFilter selectedId={selected.id} onSelect={setSelectedPipeline} showInternalToggle={false}
+            options={assignments.map((property) => ({ id: property.id, name: property.clients?.hotel_name ?? "Unnamed property", internal: false }))} />
+        </PeriodBar>
+        <CompletedPeriodScope p={period}>
+          <OwnerInfluencerDashboard key={selected.client_id} clientId={selected.client_id} month={period.months.at(-1) ?? period.last} />
+        </CompletedPeriodScope>
+      </> : null}
+      <section className="card-surface max-w-sm p-4 sm:p-5">
         <div className="min-w-0 space-y-1.5">
-          <Label htmlFor="influencer-report-property">Property</Label>
-          <Select
-            value={selected?.id ?? ""}
-            onValueChange={setSelectedPipeline}
-            disabled={assignments.length === 0}
-          >
-            <SelectTrigger id="influencer-report-property" aria-label="Select hotel">
-              <SelectValue placeholder="Select a property" />
-            </SelectTrigger>
-            <SelectContent>
-              {assignments.map((assignment) => (
-                <SelectItem key={assignment.id} value={assignment.id}>
-                  {assignment.clients?.hotel_name ?? "Unnamed property"}
-                  {assignment.clients?.city ? ` · ${assignment.clients.city}` : ""}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="min-w-0 space-y-1.5">
-          <Label htmlFor="influencer-report-month">Reporting month</Label>
+          <Label htmlFor="influencer-report-month">Entry month</Label>
           <Input
             id="influencer-report-month"
             type="month"

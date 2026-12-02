@@ -52,6 +52,13 @@ describe("Email Marketing onboarding comparison", () => {
     expect(unclassified.points[5]?.other).toBe(15);
   });
 
+  it("centers onboarding when all recorded data is after the start", () => {
+    const result = buildEmailTimeline(["2026-05-01"], new Map([["2026-05-01", 15]]), "2026-01-01", "2026-06-01");
+    expect(result.marker).toBe(Date.parse("2026-01-01"));
+    expect((result.domain[0] + result.domain[1]) / 2).toBe(result.marker);
+    expect(result.points[0]?.after).toBe(15);
+    expect(result.before).toBeNull();
+  });
   it("distinguishes relative growth from percentage points and handles zero baselines", () => {
     expect(emailDelta(30, 20, "percentage")).toBe(10);
     expect(emailDelta(30, 20, "number")).toBe(50);

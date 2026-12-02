@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { FETCHED_QUERY_PREFIXES, fetchedCorrectionOpen, fetchedRowOpen } from "@/lib/kpi-review";
 import { fetchedLabel } from "@/components/FetchedSourcePanel";
-type Fetched = { id: string; source: string; month: string; is_partial: boolean; fetched_at: string; fetched_values: Record<string, number | null>; corrected_values: Record<string, number | null> | null; status: string; kpi_source_mappings?: { external_name: string } | null };
+type Fetched = { id: string; source: string; month: string; is_partial: boolean; raw_data: { aggregation?: string } | null; fetched_at: string; fetched_values: Record<string, number | null>; corrected_values: Record<string, number | null> | null; status: string; kpi_source_mappings?: { external_name: string } | null };
 export function FetchedKpiReview({ cp, month }: { cp: string; month: string }) {
   const { isManager } = useAuth(); const qc = useQueryClient();
   const { data: rows = [], isLoading, error } = useQuery({ queryKey: ["fetched-kpis", cp, month], enabled: !!cp, queryFn: async () => {
@@ -26,7 +26,7 @@ export function FetchedKpiReview({ cp, month }: { cp: string; month: string }) {
 function FetchedRow({ row, isManager, beforeAlcor, refresh }: { row: Fetched; isManager: boolean; beforeAlcor: boolean; refresh: () => void }) {
   const [edits, setEdits] = useState<Record<string,string>>({}); const [busy, setBusy] = useState(false);
   const at = new Date();
-  const open = fetchedRowOpen(row, at);
+  const open = fetchedRowOpen({ ...row, daily_collection: row.raw_data?.aggregation ?? null }, at);
   const canCorrect = fetchedCorrectionOpen(row, at);
   async function save(action: "save" | "confirm" | "approve"): Promise<boolean> {
     setBusy(true);

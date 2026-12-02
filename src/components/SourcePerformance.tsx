@@ -1,7 +1,8 @@
+import { PeriodBar, usePeriod, type Period } from "@/components/PerformancePeriodBar";
+import { SharedStaffGrowth } from "@/components/SharedStaffGrowth";
 import { AllKpis, MainKpiCards, MainKpis } from "@/components/MainKpis";
 import { PropertyFilter, usePropertySelection } from "@/components/PropertyFilter";
 import { selectedProperties } from "@/lib/property-filter";
-import type { ReactNode } from "react";
 import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -14,7 +15,6 @@ import { cn } from "@/lib/utils";
 import { EmptyState } from "@/components/EmptyState";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { SegmentedPill } from "@/components/SegmentedPill";
 import { Tooltip as Tip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -33,7 +33,6 @@ import {
   rankBuckets,
   rankGrowth,
   trackedOnly,
-  type Compare,
   type Granularity,
   type MonthValues,
 } from "@/lib/source-analytics";
@@ -266,60 +265,6 @@ function Spark({ data, inverted = false }: { data: Array<number | null>; inverte
   );
 }
 
-export function usePeriod(allMonths: string[]) {
-  const [gran, setGran] = useState<Granularity>("month");
-  const [compare, setCompare] = useState<Compare>("previous");
-  const [anchorSel, setAnchor] = useState<string>("");
-  const last = lastCompleteMonth();
-  // Keep the period control usable for a newly added property before Localo has
-  // returned any rows for it. The fetch range starts in January two years back.
-  const first = `${Number(last.slice(0, 4)) - 2}-01`;
-  const calendarMonths: string[] = [];
-  for (let month = first; month <= last; month = addMonths(month, 1)) calendarMonths.push(month);
-  const complete = calendarMonths.length ? calendarMonths : allMonths.filter((m) => m <= last);
-  const opts = periodOptions(gran, complete);
-  const anchor = opts.includes(anchorSel) ? anchorSel : (opts[0] ?? last);
-  const c = clipPeriod(gran, anchor, compare, last);
-  const months = c.months.length ? c.months : [last];
-  return { gran, setGran, compare, setCompare, anchor, setAnchor, opts, last, months, cmp: c.cmp, label: c.label, cmpLabel: c.cmpLabel, partial: c.partial };
-}
-type Period = ReturnType<typeof usePeriod>;
-
-export function PeriodBar({ p, children, showComparison = true }: { p: Period; children?: ReactNode; showComparison?: boolean }) {
-  return (
-    <div className="card-surface flex flex-wrap items-center gap-3 px-4 py-3">
-      <ToggleGroup type="single" value={p.gran} onValueChange={(v) => v && p.setGran(v as Granularity)} className="rounded-md border border-border p-0.5">
-        {(["month", "quarter", "year", "ytd"] as const).map((g) => (
-          <ToggleGroupItem key={g} value={g} size="sm" className="px-3 text-small data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">
-            {g === "ytd" ? "Year-to-date" : g.charAt(0).toUpperCase() + g.slice(1)}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
-      <Select value={p.anchor} onValueChange={p.setAnchor}>
-        <SelectTrigger className="h-9 w-56"><SelectValue /></SelectTrigger>
-        <SelectContent>
-          {p.opts.map((o) => <SelectItem key={o} value={o}>{clipPeriod(p.gran, o, p.compare, p.last).label}</SelectItem>)}
-        </SelectContent>
-      </Select>
-      {children}
-      {showComparison ? <div className="ml-auto flex flex-wrap items-center gap-2 text-small text-muted-foreground">
-        Compare to
-        <Select value={p.compare} onValueChange={(v) => p.setCompare(v as Compare)}>
-          <SelectTrigger className="h-9 w-48"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="previous">Previous period</SelectItem>
-            <SelectItem value="last_year">Same period last year</SelectItem>
-          </SelectContent>
-        </Select>
-        <span className="hidden text-label lg:inline">{p.cmpLabel}</span>
-      </div> : null}
-      <p className="w-full text-label text-muted-foreground">
-        Complete months only — {monthLabel(addMonths(p.last, 1))} is still running (India time) and is never counted.{p.partial ? " Partial period: compared with the same months of the comparison period." : ""}
-      </p>
-    </div>
-  );
-}
-
 function last12(anchor: string) {
   return Array.from({ length: 12 }, (_, i) => addMonths(anchor, i - 11));
 }
@@ -455,10 +400,11 @@ export function SourcePortfolio({ source }: { source: SourceKind }) {
             onSelect={(id) => selection.update([id])}
           />
         </PeriodBar>
-        <h2 className="text-section-title font-semibold">Main KPIs</h2>
+        {cps.length ? <SharedStaffGrowth key={selectedId} code={code} clientId={selectedId} months={p.months} month={p.months.at(-1) ?? p.last} /> : null}
+        <h2 className="text-section-title font-semibold">Staff verification KPIs</h2>
         {!cps.length ? <p role="status" className="text-sm text-muted-foreground">No visible properties match this selection.</p> : null}
         {pendingInPeriod ? (
-          <p className="flex items-center gap-1.5 text-label text-muted-foreground"><Info className="h-3.5 w-3.5" /> Some months in this period are not yet approved. Staff see all fetched months; hotels see approved months only.</p>
+          <p className="flex items-center gap-1.5 text-label text-muted-foreground"><Info className="h-3.5 w-3.5" /> Some months in this period are not yet approved. Check synced figures against the provider before raising a discrepancy.</p>
         ) : null}
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           {mainSourceMetrics(source, cfg.kpis, "staff").map((k) => (

@@ -33,7 +33,11 @@ describe('Read-only source accounting',()=>{
           data={googleMetricSeries:points};
         }
         else if(q.includes('latestPlaceSnapshot'))data={place:{latestPlaceSnapshot:{rating:4.5,reviewsCount:10}}};
-        else if(q.includes('reviewsChart'))data={reviewsChart:[]};
+        else if(q.includes('reviewsChart')){
+          // Localo declares reviewsChart(placeId: GUID!) and rejects a nullable variable (seen on live in the November fetch, 1 Dec 2026).
+          if(!/\$placeId:\s*GUID!/.test(q))return Response.json({jsonrpc:'2.0',id:body.id,result:{content:[{type:'text',text:JSON.stringify({errors:[{message:'In operation `ReviewsChart`, variable `$placeId` of type `GUID` found as input to argument of type `GUID!`.'}]})}]}});
+          data={reviewsChart:[]};
+        }
         else if(q.includes('activePlaceKeywords'))data={place:{activePlaceKeywords:[]}};
         return Response.json({jsonrpc:'2.0',id:body.id,result:{content:[{type:'text',text:JSON.stringify({data})}]}});
       }
