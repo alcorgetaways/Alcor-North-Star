@@ -24,7 +24,7 @@ export function MonthlyActivityPlans({clientId,code,hideTasks=false,owner=false}
  const pipelines=data?.pipelines??[];
  return <section className="space-y-4"><div className="flex flex-wrap items-center justify-between gap-4"><h2 className="text-section-title font-semibold">Monthly Activity Plans</h2><Input className="w-44" type="month" aria-label="Activity plan month" value={month.slice(0,7)} onChange={e=>{if(e.target.value)setMonth(`${e.target.value}-01`);}}/></div>
  {error?<p className="text-destructive">{error.message}</p>:null}
- {owner&&data?.plans.length?<p className="text-small text-muted-foreground">This month's plan: <span className="font-medium text-foreground">{data.plans.reduce((a,p)=>a+p.planned,0)} activities, {data.plans.reduce((a,p)=>a+p.done,0)} done</span></p>:null}
+ {owner&&!hideTasks&&data?.plans.length?<p className="text-small text-muted-foreground">This month's plan: <span className="font-medium text-foreground">{data.plans.reduce((a,p)=>a+p.planned,0)} activities, {data.plans.reduce((a,p)=>a+p.done,0)} done</span></p>:null}
  <DataTable rows={data?.plans??[]} loading={isLoading} rowKey={p=>p.id} emptyMessage="No activity plans for this month." columns={owner?[
  {key:'hotel',header:'Property · pipeline',render:p=><><span className="font-medium">{p.hotel}</span><span className="block text-label text-muted-foreground">{p.pipeline}</span></>},
  {key:'status',header:'Status',render:p=><StatusBadge status={p.status==='changes_requested'?'pending':p.status} label={labels[p.status]??p.status}/>},

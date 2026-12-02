@@ -297,7 +297,7 @@ function OwnerHome() {
             )}
           </section>
 
-          <MonthlyActivityPlans clientId={clientId} owner />
+          <MonthlyActivityPlans clientId={clientId} owner hideTasks />
 
           <section>
             <h2 className="mb-3 text-section-title font-semibold">Questions for Alcor</h2>
